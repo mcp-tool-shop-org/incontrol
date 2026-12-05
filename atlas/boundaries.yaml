@@ -1,0 +1,54 @@
+summary: ""
+boundaries:
+  - name: .github
+    globs:
+      - .github/**
+    role: config
+  - name: InControl.App
+    globs:
+      - src/InControl.App/**
+    role: code
+  - name: InControl.Core
+    globs:
+      - src/InControl.Core/**
+    role: code
+  - name: InControl.Inference
+    globs:
+      - src/InControl.Inference/**
+    role: code
+  - name: InControl.Services
+    globs:
+      - src/InControl.Services/**
+    role: code
+  - name: InControl.ViewModels
+    globs:
+      - src/InControl.ViewModels/**
+    role: code
+  - name: assets
+    globs:
+      - assets/**
+    role: data
+  - name: docs
+    globs:
+      - docs/**
+    role: docs
+  - name: packaging
+    globs:
+      - packaging/**
+    role: docs
+  - name: root
+    globs:
+      - "*"
+    role: docs
+  - name: scripts
+    globs:
+      - scripts/**
+    role: code
+  - name: site
+    globs:
+      - site/**
+    role: site
+  - name: tests
+    globs:
+      - tests/**
+    role: test

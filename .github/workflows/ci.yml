@@ -3,11 +3,18 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
   pull_request:
+    paths-ignore: ['**/*.md', 'docs/**']
+  workflow_dispatch:
 
 permissions:
   contents: read
   id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -17,6 +24,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Test
         run: dotnet test tests/InControl.Core.Tests/InControl.Core.Tests.csproj --configuration Release --nologo --settings coverage.runsettings --collect:"XPlat Code Coverage" --results-directory coverage
       - name: Collect coverage
@@ -35,3 +45,5 @@ jobs:
           files: ./coverage/lcov.info
       - name: Vulnerable packages
         run: dotnet list tests/InControl.Core.Tests/InControl.Core.Tests.csproj package --vulnerable --include-transitive
+      - name: Atlas check
+        run: npx --yes @dogfood-lab/atlas@1.28.0 check
