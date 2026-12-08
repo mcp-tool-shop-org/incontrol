@@ -68,12 +68,14 @@ dotnet run --project src/InControl.App
 
 ## Coding Standards
 
-### C# Style
+### C# Style & Static Analysis
 
 - Use file-scoped namespaces
 - Prefer records for immutable data
-- Use nullable reference types
-- Follow standard C# naming conventions
+- Use nullable reference types (`<Nullable>enable</Nullable>`)
+- Follow standard C# naming conventions and `.editorconfig` rules (`<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>`)
+- Zero compiler or Roslyn analyzer warnings (`<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` with `<AnalysisLevel>latest</AnalysisLevel>`)
+- Keep `atlas/` architecture boundaries clean (`npx --yes @dogfood-lab/atlas@1.28.0 check`)
 
 ### Architecture
 
@@ -84,7 +86,8 @@ dotnet run --project src/InControl.App
 
 ### Testing
 
-- xUnit for unit tests
+- xUnit for unit tests (`tests/InControl.Core.Tests`, `tests/InControl.Inference.Tests`, `tests/InControl.Services.Tests`)
+- FsCheck (`FsCheck.Xunit`) for property-based fuzzing of parsers, serializers, URI/path boundaries, and policy invariants
 - FluentAssertions for readable assertions
 - Patch coverage on a pull request has to stay at or above 90%. Codecov fails the check below that. The repository-wide percentage is informational.
 - Mock external dependencies
@@ -106,7 +109,10 @@ InControl-Desktop/
 │   ├── InControl.Services/   # Application services
 │   └── InControl.ViewModels/ # MVVM ViewModels
 ├── tests/
-│   └── InControl.Core.Tests/ # Unit tests
+│   ├── InControl.Core.Tests/      # Core unit & FsCheck property tests
+│   ├── InControl.Inference.Tests/ # Inference client & Ollama tests
+│   └── InControl.Services.Tests/  # Application service tests
+├── site/                     # Astro/Starlight documentation site
 ├── docs/                     # Documentation
 └── packaging/                # MSIX packaging
 ```

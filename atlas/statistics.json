@@ -247,34 +247,39 @@
         "path": ".github/dependabot.yml"
       },
       {
-        "commits": 3,
-        "lines": 39,
+        "commits": 7,
+        "lines": 57,
         "path": ".github/workflows/ci.yml"
       },
       {
-        "commits": 2,
-        "lines": 52,
+        "commits": 4,
+        "lines": 56,
         "path": ".github/workflows/pages.yml"
       },
       {
-        "commits": 3,
-        "lines": 56,
+        "commits": 5,
+        "lines": 60,
         "path": ".github/workflows/publish.yml"
       },
       {
-        "commits": 2,
-        "lines": 98,
+        "commits": 4,
+        "lines": 102,
         "path": ".github/workflows/release-portable.yml"
       },
       {
-        "commits": 6,
-        "lines": 555,
+        "commits": 10,
+        "lines": 567,
         "path": ".github/workflows/release-signed.yml"
       },
       {
-        "commits": 2,
-        "lines": 523,
+        "commits": 5,
+        "lines": 532,
         "path": ".github/workflows/release.yml"
+      },
+      {
+        "commits": 1,
+        "lines": 57,
+        "path": ".github/workflows/scorecard.yml"
       },
       {
         "commits": 3,
@@ -307,8 +312,8 @@
         "path": "Directory.Build.props"
       },
       {
-        "commits": 7,
-        "lines": 68,
+        "commits": 12,
+        "lines": 82,
         "path": "Directory.Packages.props"
       },
       {
@@ -395,6 +400,31 @@
         "commits": 1,
         "lines": 0,
         "path": "assets/logo.png"
+      },
+      {
+        "commits": 1,
+        "lines": 87,
+        "path": "atlas/README.md"
+      },
+      {
+        "commits": 1,
+        "lines": 54,
+        "path": "atlas/boundaries.yaml"
+      },
+      {
+        "commits": 1,
+        "lines": 321,
+        "path": "atlas/page.json"
+      },
+      {
+        "commits": 1,
+        "lines": 3089,
+        "path": "atlas/statistics.json"
+      },
+      {
+        "commits": 1,
+        "lines": 4068,
+        "path": "atlas/structure.json"
       },
       {
         "commits": 1,
@@ -692,13 +722,13 @@
         "path": "site/astro.config.mjs"
       },
       {
-        "commits": 5,
-        "lines": 15935,
+        "commits": 9,
+        "lines": 17002,
         "path": "site/package-lock.json"
       },
       {
-        "commits": 5,
-        "lines": 32,
+        "commits": 9,
+        "lines": 40,
         "path": "site/package.json"
       },
       {
@@ -2785,11 +2815,11 @@
   },
   "confidence": {
     "level": "low",
-    "reason": "fewer than 20 source files reach 10 revisions in the window"
+    "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-05T18:30:12.032Z",
+  "generatedAt": "2026-12-08T08:58:12.556Z",
   "generatedFrom": {
-    "commit": "1476e6801a8140e65c3ed9e2ac9764c4a81f4914"
+    "commit": "bd516c113abb7ca3ed375a346253551ff143cfb0"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -3004,6 +3034,13 @@
       "strength": 0.5
     },
     {
+      "a": "site/package-lock.json",
+      "b": "site/package.json",
+      "either": 8,
+      "shared": 8,
+      "strength": 1
+    },
+    {
       "a": "site/src/content/docs/handbook/beginners.md",
       "b": "site/src/content/docs/handbook/configuration.md",
       "either": 8,
@@ -3056,16 +3093,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-11-25T08:46:28-05:00",
-    "inScopeFiles": 512,
+    "headDate": "2026-12-07T09:18:53-05:00",
+    "inScopeFiles": 519,
     "pinnedStart": null,
-    "priorFloor": null,
-    "qualifyingCommits": 54,
+    "priorFloor": "fallen",
+    "qualifyingCommits": 71,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-05-29T13:46:28.000Z",
+    "since": "2026-06-10T14:18:53.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

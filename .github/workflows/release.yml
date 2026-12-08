@@ -1,6 +1,8 @@
 # Source release check. A tag runs the same library tests as CI.
-# There is no MSIX in this repository. The GitHub release is cut with
-# gh release create and does not attach an installer.
+# There is no MSIX in this repository. Under org-wide Immutable Releases, any
+# GitHub release must be created with `gh release create "$TAG" --draft` first,
+# have assets + provenance attached via release-portable.yml, and be sealed
+# with `gh release edit "$TAG" --draft=false`.
 
 name: Release
 
@@ -23,6 +25,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: 9.0.x

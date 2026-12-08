@@ -9,11 +9,12 @@
 
 ## Reporting a Vulnerability
 
-**Email:** 64996768+mcp-tool-shop@users.noreply.github.com
+- **GitHub Private Vulnerability Reporting (preferred):** [Report a security advisory](https://github.com/mcp-tool-shop-org/incontrol/security/advisories/new)
+- **Email:** 64996768+mcp-tool-shop@users.noreply.github.com
 
 1. **Do NOT** open a public issue for security vulnerabilities
-2. Email the address above with a detailed description
-3. Include steps to reproduce if applicable
+2. Submit a private advisory at the link above (or email the address above) with a detailed description
+3. Include affected version(s) and steps to reproduce if applicable
 
 ### Response timeline
 

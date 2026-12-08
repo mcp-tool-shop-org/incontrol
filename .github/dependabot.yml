@@ -4,6 +4,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     ignore:
       # FluentAssertions 8 moved from Apache-2.0 to a commercial Xceed licence.
       # Stay on 7.x (maintainer decision, 2026-11-25).
@@ -13,7 +14,9 @@ updates:
     directory: /site
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0

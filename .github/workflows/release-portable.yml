@@ -1,34 +1,29 @@
-# Portable build attached to a GitHub release.
+# Portable build attached to a GitHub release (Immutable-Release safe).
 #
 # A self-contained, unpackaged InControl (the .NET and Windows App SDK runtimes
 # are inside the zip), so it runs without installing anything. It is not
-# code-signed: Windows SmartScreen may ask the user to confirm the first run.
+# Authenticode-signed (Windows SmartScreen may ask the user to confirm the first
+# run), so we sign the zip and checksum with Sigstore Cosign keyless bundles and
+# emit SLSA build provenance attestations.
 # The Store package is built elsewhere (scripts/Build-MsixUpload.ps1).
 #
-# Triggers: a published release, or workflow_dispatch with a tag, which
-# attaches the zip to that existing release. The optional ref builds another
-# commit for that tag: v2.0.1 predates the manifest condition that lets the
-# app build unpackaged, so it was built from main, whose src/ matches v2.0.1.
-# The version check still compares the built app's version with the tag.
-# Release-only and manual: no push cost. Windows runner because WinUI 3
-# only builds on Windows.
-#
-# Undo: gh release delete-asset <tag> InControl-<version>-win-x64-portable.zip
-#       (and the .sha256 file). The release itself is untouched.
+# Because GitHub Immutable Releases are enforced org-wide, assets must be
+# uploaded while the release is still a draft (--draft), then sealed at the end
+# with `gh release edit "$TAG" --draft=false`.
 
 name: Release Portable
 
 on:
   release:
-    types: [published]
+    types: [created]
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag to attach the portable zip to (for example v2.0.1)'
+        description: 'Release tag to create/attach the portable zip to (for example v2.0.2)'
         required: true
         type: string
       ref:
-        description: 'Commit to build, if not the tag itself. v2.0.1 was backfilled from main, whose src/ is identical to the tag.'
+        description: 'Optional commit to build, if not the tag itself'
         required: false
         type: string
 
@@ -40,11 +35,13 @@ permissions:
   contents: read
 
 jobs:
-  portable:
+  build:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.release.draft == true }}
     runs-on: windows-latest
     timeout-minutes: 30
-    permissions:
-      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
@@ -65,6 +62,7 @@ jobs:
           $version = ($proj.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
           if ("v$version" -ne $env:TAG) { throw "Tag $env:TAG does not match the app version $version." }
           "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$env:TAG" >> $env:GITHUB_OUTPUT
 
       - name: Publish (self-contained, unpackaged)
         shell: pwsh
@@ -80,17 +78,70 @@ jobs:
       - name: Zip and checksum
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
           $name = "InControl-${{ steps.version.outputs.version }}-win-x64-portable.zip"
-          Compress-Archive -Path portable/* -DestinationPath $name -CompressionLevel Optimal
-          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          Compress-Archive -Path portable/* -DestinationPath "dist/$name" -CompressionLevel Optimal
+          $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
           # LF only, so `sha256sum -c` reads it on any system.
-          [IO.File]::WriteAllText("$PWD/$name.sha256", "$hash  $name`n")
-          Get-Content "$name.sha256"
+          [IO.File]::WriteAllText("$PWD/dist/$name.sha256", "$hash  $name`n")
+          Get-Content "dist/$name.sha256"
 
-      - name: Attach to the release
-        shell: pwsh
+      - name: Upload portable artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: portable-package
+          path: dist/*
+          retention-days: 5
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - name: Download portable artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: portable-package
+          path: dist
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign release artifacts with Cosign
+        run: |
+          for file in dist/*; do
+            cosign sign-blob --yes --bundle "${file}.sigstore.json" "$file"
+          done
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/*.sha256
+
+      - name: Upload to draft release and seal
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $name = "InControl-${{ steps.version.outputs.version }}-win-x64-portable.zip"
-          gh release upload $env:TAG $name "$name.sha256" --clobber --repo ${{ github.repository }}
+          if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --repo "${{ github.repository }}" \
+              --draft \
+              --generate-notes \
+              --title "InControl $TAG"
+          else
+            is_draft=$(gh release view "$TAG" --repo "${{ github.repository }}" --json isDraft --jq '.isDraft')
+            if [ "$is_draft" != "true" ]; then
+              echo "::error::Release $TAG is already published and immutable. Create releases with --draft first."
+              exit 1
+            fi
+          fi
+          gh release upload "$TAG" dist/* --clobber --repo "${{ github.repository }}"
+          gh release edit "$TAG" --draft=false --repo "${{ github.repository }}"
