@@ -25,32 +25,36 @@
           "path": ".github/PULL_REQUEST_TEMPLATE.md"
         },
         {
-          "hash": "84a4a34aa3a2cab1bd38afd77867fa7fc2c59723eeeaaede60837c48f46ee5e0",
+          "hash": "39fc66a059beb52d7671caf6e0f4cde32f642681063f1625246b256a46c2f51e",
           "path": ".github/dependabot.yml"
         },
         {
-          "hash": "4a9df362cec06fd767e507a3811ee12aa017423e84c28c1b6878c466c84dda42",
+          "hash": "4010043d9d893ccaf667e0b625df3dde3e1d52c24aed2111111dc6bdfa49446e",
           "path": ".github/workflows/ci.yml"
         },
         {
-          "hash": "85cd3bce34eed249cdfb2a6426dcd2e31070e0e607faef144aed74d039dc3cec",
+          "hash": "70cd7d7df387d29e257953b5834f923630443332896cee4af948f35bc1c89a2a",
           "path": ".github/workflows/pages.yml"
         },
         {
-          "hash": "68a05450ffdbfcf01e60364e4c4c646e51dd39ddc3cb676438a357dd32b2a34e",
+          "hash": "7b9e8a7c80d56f4af04ca7ead2d39820816d41dce05bfc1c572528828014518d",
           "path": ".github/workflows/publish.yml"
         },
         {
-          "hash": "bdbe1dfb321f72758625a48f346ef3167f7b993732f3e8cc11d36dcd70fba8ae",
+          "hash": "f2275f2b66e6bcb4a67be4f1d400c7b983a24b35b2cf34686b5ae2474d6b0ede",
           "path": ".github/workflows/release-portable.yml"
         },
         {
-          "hash": "6a445b06f3d785b8905b101c59ddbd11f6a38e3b564ffa75724639f925db347d",
+          "hash": "d76aab48aeb61e328b6cb9f66bcffdc3fdc78806216de17c11dc98d85987057a",
           "path": ".github/workflows/release-signed.yml"
         },
         {
-          "hash": "d2295a8acb20fedd452e7b6981f642a0de3947b0e0e18dfbb2ed6956f8f5312b",
+          "hash": "c110e981b5e9551c583a4b32c121d71ec54897f2ca5f62255a07d3ae6bdbc03b",
           "path": ".github/workflows/release.yml"
+        },
+        {
+          "hash": "a3b455a437a4823ffa6fa426df1827008a4ba670d0de6c77e26660f21a5d3023",
+          "path": ".github/workflows/scorecard.yml"
         }
       ],
       "globs": [
@@ -1558,7 +1562,7 @@
           "path": "CODE_OF_CONDUCT.md"
         },
         {
-          "hash": "092da653ed0c60aed79c8c485c10a026ecd4890043c9ee1151ffd8c4eb2ae748",
+          "hash": "4bd6194b987943cbac8bea6c08b1900d684e9985a7ad03be4b90cb1304defbfc",
           "path": "CONTRIBUTING.md"
         },
         {
@@ -1566,7 +1570,7 @@
           "path": "Directory.Build.props"
         },
         {
-          "hash": "0ed6be951ddfea7877f88def24c7f1437d145e822e253d8df6e5c5a9506cb877",
+          "hash": "259685347bc1a2d0a6f2381b9271cc2f02a36bc3003afcef9414386b14f40293",
           "path": "Directory.Packages.props"
         },
         {
@@ -1602,7 +1606,7 @@
           "path": "README.ja.md"
         },
         {
-          "hash": "4bd13887be8a6330f15cf44c8e28e4297690d577ad08632783b406e59b5ee29d",
+          "hash": "9f0ab0f7a2060fcff1e5a9bd1ca6fca29e06c2e39113bd48fa755a6ec9181001",
           "path": "README.md"
         },
         {
@@ -1618,7 +1622,7 @@
           "path": "SCORECARD.md"
         },
         {
-          "hash": "4867fed7af5c0ced38567456823dba9942e8035928900c5e3cd1e49c085f412a",
+          "hash": "ae19d34fcb37d5902df90265f8b36e85fb4332fee1e660839ee974c904e35b1c",
           "path": "SECURITY.md"
         },
         {
@@ -1803,11 +1807,11 @@
           "path": "site/astro.config.mjs"
         },
         {
-          "hash": "57a2aefe0ba3d61ce1e97f1bf8571cc7a3148d2aa80da987deba069db1abf5eb",
+          "hash": "b16cff5b91d5a191a4ed6783f13a53e2e881639664a761d1f6e01bad4e1c616e",
           "path": "site/package-lock.json"
         },
         {
-          "hash": "dca33203f89ca8cbb8d6304dbae641e1a82a2d4349e4bf3e0ec57dad2dcb358e",
+          "hash": "e3005d7c397dfbe523f368059ac4d6411facda9a1044a24f1f8438ab05b70ce7",
           "path": "site/package.json"
         },
         {
@@ -2161,7 +2165,11 @@
           "path": "tests/InControl.Core.Tests/Export/SessionExporterTests.cs"
         },
         {
-          "hash": "38b3e1cf5a7e065608af22221215f57596f9828d6560f3210bb3bed907b30651",
+          "hash": "e74f94fec3e06d50335ae152475b74110944d5bd862da04cf437c7cd6ffc4aca",
+          "path": "tests/InControl.Core.Tests/Fuzz/CorePropertyFuzzTests.cs"
+        },
+        {
+          "hash": "c049ebe4d2c1df908d08302771841a74b5628ad957a62034a987d5cf68057ace",
           "path": "tests/InControl.Core.Tests/InControl.Core.Tests.csproj"
         },
         {
@@ -2529,7 +2537,15 @@
           "programs": [
             "dotnet"
           ],
-          "step": "Test"
+          "step": "Test InControl.Core"
+        },
+        {
+          "dir": "",
+          "job": "test",
+          "programs": [
+            "dotnet"
+          ],
+          "step": "Test InControl.Inference and InControl.Services"
         },
         {
           "dir": "",
@@ -2608,7 +2624,7 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 1
+          "files": 3
         }
       ],
       "readers": [],
@@ -2619,9 +2635,23 @@
           "path": "tests/InControl.Core.Tests/InControl.Core.Tests.csproj",
           "runKind": "executes",
           "via": "dotnet test"
+        },
+        {
+          "job": "test",
+          "matched": true,
+          "path": "tests/InControl.Inference.Tests/InControl.Inference.Tests.csproj",
+          "runKind": "executes",
+          "via": "dotnet test"
+        },
+        {
+          "job": "test",
+          "matched": true,
+          "path": "tests/InControl.Services.Tests/InControl.Services.Tests.csproj",
+          "runKind": "executes",
+          "via": "dotnet test"
         }
       ],
-      "runsCount": 1,
+      "runsCount": 3,
       "secrets": [],
       "sends": {
         "deploysPages": false,
@@ -2639,7 +2669,13 @@
           "files": 1,
           "job": "test",
           "runner": "dotnet test",
-          "step": "Test"
+          "step": "Test InControl.Core"
+        },
+        {
+          "files": 2,
+          "job": "test",
+          "runner": "dotnet test",
+          "step": "Test InControl.Inference and InControl.Services"
         }
       ],
       "triggers": [
@@ -2885,6 +2921,7 @@
       "mentions": [],
       "name": "Publish to NuGet",
       "permissions": [
+        "attestations:write",
         "contents:read",
         "id-token:write"
       ],
@@ -2939,6 +2976,7 @@
         }
       ],
       "uses": [
+        "actions/attest-build-provenance",
         "actions/checkout",
         "actions/setup-dotnet",
         "nuget/login"
@@ -2950,7 +2988,7 @@
       "commands": [
         {
           "dir": "",
-          "job": "portable",
+          "job": "build",
           "programs": [
             ".Version",
             "Select-Object",
@@ -2961,7 +2999,7 @@
         },
         {
           "dir": "",
-          "job": "portable",
+          "job": "build",
           "programs": [
             "--configuration",
             "--output",
@@ -2974,22 +3012,34 @@
         },
         {
           "dir": "",
-          "job": "portable",
+          "job": "build",
           "programs": [
             ".Hash.ToLower",
             "Compress-Archive",
             "Get-Content",
-            "Get-FileHash"
+            "Get-FileHash",
+            "New-Item",
+            "Out-Null"
           ],
           "step": "Zip and checksum"
         },
         {
           "dir": "",
-          "job": "portable",
+          "job": "release",
           "programs": [
+            "cosign"
+          ],
+          "step": "Sign release artifacts with Cosign"
+        },
+        {
+          "dir": "",
+          "job": "release",
+          "programs": [
+            "1",
+            "echo",
             "gh"
           ],
-          "step": "Attach to the release"
+          "step": "Upload to draft release and seal"
         }
       ],
       "elsewhere": [],
@@ -2997,7 +3047,7 @@
       "jobs": [
         {
           "basis": "declared",
-          "name": "portable",
+          "name": "build",
           "runsOn": [
             {
               "labels": [
@@ -3009,14 +3059,32 @@
               }
             }
           ]
+        },
+        {
+          "basis": "declared",
+          "name": "release",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
+            }
+          ]
         }
       ],
       "landings": [],
       "mentions": [],
       "name": "Release Portable",
       "permissions": [
+        "attestations:write",
         "contents:read",
-        "contents:write"
+        "contents:write",
+        "id-token:write"
       ],
       "pushes": false,
       "reach": [
@@ -3030,7 +3098,7 @@
       "runs": [
         {
           "built": true,
-          "job": "portable",
+          "job": "build",
           "path": "src/InControl.App/InControl.App.csproj",
           "runKind": "executes"
         }
@@ -3039,6 +3107,7 @@
       "secrets": [],
       "sends": {
         "assets": [
+          "file:dist/*",
           "files"
         ],
         "deploysPages": false,
@@ -3048,30 +3117,27 @@
         "opensPullRequests": false,
         "publishes": false,
         "publishesTo": [],
-        "releases": false
+        "releases": true
       },
       "stages": [],
       "triggers": [
         {
           "event": "release",
           "types": [
-            "published"
+            "created"
           ]
         },
         {
           "event": "workflow_dispatch"
         }
       ],
-      "unresolvedExpressions": [
-        {
-          "adds": "words",
-          "job": "portable",
-          "step": "Attach to the release"
-        }
-      ],
       "uses": [
+        "actions/attest-build-provenance",
         "actions/checkout",
-        "actions/setup-dotnet"
+        "actions/download-artifact",
+        "actions/setup-dotnet",
+        "actions/upload-artifact",
+        "sigstore/cosign-installer"
       ],
       "usesWorkflowToken": true
     },
@@ -3265,6 +3331,22 @@
             "Test-Path"
           ],
           "step": "Cleanup Certificate"
+        },
+        {
+          "dir": "",
+          "job": "release",
+          "programs": [
+            "cosign"
+          ],
+          "step": "Sign release artifacts with Cosign"
+        },
+        {
+          "dir": "",
+          "job": "release",
+          "programs": [
+            "gh"
+          ],
+          "step": "Seal Immutable GitHub Release"
         }
       ],
       "conditional": [
@@ -3280,6 +3362,7 @@
           "pushes": false,
           "sends": [
             "assets:file:artifacts/*.msix",
+            "assets:file:artifacts/*.sigstore.json",
             "assets:file:artifacts/checksums-*.txt",
             "assets:file:artifacts/signature-info-*.json",
             "releases"
@@ -3359,7 +3442,10 @@
       "mentions": [],
       "name": "Signed Release",
       "permissions": [
-        "contents:write"
+        "attestations:write",
+        "contents:read",
+        "contents:write",
+        "id-token:write"
       ],
       "pushes": false,
       "reach": [
@@ -3427,13 +3513,15 @@
         }
       ],
       "uses": [
+        "actions/attest-build-provenance",
         "actions/checkout",
         "actions/download-artifact",
         "actions/setup-dotnet",
         "actions/upload-artifact",
+        "sigstore/cosign-installer",
         "softprops/action-gh-release"
       ],
-      "usesWorkflowToken": false
+      "usesWorkflowToken": true
     },
     {
       "checksCount": 0,
@@ -3527,13 +3615,82 @@
         "actions/setup-dotnet"
       ],
       "usesWorkflowToken": false
+    },
+    {
+      "checksCount": 0,
+      "commands": [],
+      "elsewhere": [],
+      "file": ".github/workflows/scorecard.yml",
+      "jobs": [
+        {
+          "basis": "declared",
+          "name": "analysis",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
+            }
+          ]
+        }
+      ],
+      "landings": [],
+      "mentions": [],
+      "name": "OpenSSF Scorecard",
+      "permissions": [
+        "actions:read",
+        "contents:read",
+        "id-token:write",
+        "security-events:write"
+      ],
+      "pushes": false,
+      "reach": [],
+      "readers": [],
+      "runs": [],
+      "runsCount": 0,
+      "secrets": [],
+      "sends": {
+        "deploysPages": false,
+        "dispatchesTo": [],
+        "opensIssues": false,
+        "opensIssuesOnFailure": false,
+        "opensPullRequests": false,
+        "publishes": false,
+        "publishesTo": [],
+        "releases": false
+      },
+      "stages": [],
+      "triggers": [
+        {
+          "event": "branch_protection_rule"
+        },
+        {
+          "cron": "37 7 * * 5",
+          "event": "schedule"
+        },
+        {
+          "event": "workflow_dispatch"
+        }
+      ],
+      "uses": [
+        "actions/checkout",
+        "actions/upload-artifact",
+        "github/codeql-action/upload-sarif",
+        "ossf/scorecard-action"
+      ],
+      "usesWorkflowToken": false
     }
   ],
   "edges": [],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "1476e6801a8140e65c3ed9e2ac9764c4a81f4914",
-    "tracked": 512
+    "commit": "bd516c113abb7ca3ed375a346253551ff143cfb0",
+    "tracked": 514
   },
   "landings": [
     {
@@ -4014,8 +4171,8 @@
       "manifest": "site/package.json",
       "name": "@astrojs/starlight",
       "purl": "pkg:npm/%40astrojs/starlight",
-      "range": "^0.42.6",
-      "version": "0.42.6",
+      "range": "^0.43.1",
+      "version": "0.43.1",
       "versionFrom": "site/package-lock.json"
     },
     {
@@ -4034,8 +4191,8 @@
       "manifest": "site/package.json",
       "name": "@tailwindcss/vite",
       "purl": "pkg:npm/%40tailwindcss/vite",
-      "range": "^4.3.3",
-      "version": "4.3.3",
+      "range": "^4.3.5",
+      "version": "4.3.5",
       "versionFrom": "site/package-lock.json"
     },
     {
@@ -4044,8 +4201,8 @@
       "manifest": "site/package.json",
       "name": "astro",
       "purl": "pkg:npm/astro",
-      "range": "^7.4.12",
-      "version": "7.4.12",
+      "range": "^7.4.13",
+      "version": "7.4.13",
       "versionFrom": "site/package-lock.json"
     },
     {
@@ -4054,8 +4211,8 @@
       "manifest": "site/package.json",
       "name": "tailwindcss",
       "purl": "pkg:npm/tailwindcss",
-      "range": "^4.2.0",
-      "version": "4.3.3",
+      "range": "^4.3.5",
+      "version": "4.3.5",
       "versionFrom": "site/package-lock.json"
     }
   ],
@@ -4063,6 +4220,6 @@
   "packagesPublished": [],
   "submodules": [],
   "symlinks": [],
-  "testFiles": 116,
+  "testFiles": 117,
   "unassigned": []
 }

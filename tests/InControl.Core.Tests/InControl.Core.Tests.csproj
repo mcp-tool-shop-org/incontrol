@@ -10,4 +10,9 @@
     <ProjectReference Include="..\..\src\InControl.ViewModels\InControl.ViewModels.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="FsCheck" />
+    <PackageReference Include="FsCheck.Xunit" />
+  </ItemGroup>
+
 </Project>
