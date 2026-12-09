@@ -5,15 +5,25 @@ All notable changes to InControl will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-The app version is **2.0.1**. The Microsoft Store already has this product, Store ID 9N1FG39JWF83, through package 1.4.0.0. An upload is accepted only when its identity matches the Product Identity page in Partner Center: Name `mcp-tool-shop.InControl-Desktop`, Publisher `CN=5305D976-6952-4F00-9C21-3A5DB090359F`, PublisherDisplayName `mcp-tool-shop`, and a higher version. The MSIX version is **2.0.1.0**. The name in the window and on the Start tile stays InControl. This is not a rewrite, and it is not a retag of 0.3.0. `InControl.Core` stays 1.2.2 and `InControl.Inference` stays 1.0.2. Those NuGet packages are not republished. No MSIX file is committed in this repository.
+The app version is **2.0.2**. The Microsoft Store already has this product, Store ID 9N1FG39JWF83, through package 1.4.0.0. An upload is accepted only when its identity matches the Product Identity page in Partner Center: Name `mcp-tool-shop.InControl-Desktop`, Publisher `CN=5305D976-6952-4F00-9C21-3A5DB090359F`, PublisherDisplayName `mcp-tool-shop`, and a higher version. The MSIX version is **2.0.2.0**. The name in the window and on the Start tile stays InControl. This is not a rewrite, and it is not a retag of 0.3.0. `InControl.Core` stays 1.2.2 and `InControl.Inference` stays 1.0.2. Those NuGet packages are not republished. No MSIX file is committed in this repository.
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-08
+
 ### Added
-- A portable, self-contained zip on GitHub Releases, built by `.github/workflows/release-portable.yml` when a release is published, with a `.sha256` file next to it. It is unsigned. v2.0.1 gets one by a manual run of that workflow.
+- A portable, self-contained zip on GitHub Releases, built by `.github/workflows/release-portable.yml`, with a `.sha256` file (LF line ending), Sigstore Cosign bundle, and SLSA build provenance attestation.
+- FsCheck property-based fuzzing tests (`CorePropertyFuzzTests`) in `InControl.Core.Tests`.
+- `@dogfood-lab/atlas` repo map and CI boundary verification (`npx @dogfood-lab/atlas check`).
+
+### Security
+- OpenSSF Scorecard hardening across GitHub Actions workflows: SHA-pinned all third-party actions, added `persist-credentials: false`, scoped workflow permissions, added `.github/workflows/scorecard.yml`, and added the OpenSSF Best Practices passing badge.
+- Updated Dependabot coverage and `SECURITY.md`.
 
 ### Changed
 - The app project adds the package manifest only to packaged builds, so `WindowsPackageType=None` builds the portable app.
+- Scoped CI concurrency `cancel-in-progress` to non-`main` refs.
+- Updated NuGet and documentation site dependencies (`CommunityToolkit.Mvvm`, `CommunityToolkit.WinUI.Controls.SettingsControls`, `FluentAssertions`, `KokoroSharp`, `Markdig`, `Microsoft.Extensions.Configuration`, `coverlet.collector`, `astro` 7, `@astrojs/starlight`, `tailwindcss`).
 
 ## [2.0.1] - 2026-10-02
 

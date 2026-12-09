@@ -10,10 +10,10 @@
   "name": "incontrol",
   "title": "InControl",
   "description": "Ollama chat for Windows, on this PC or over SSH to a GPU you rented",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "license": "MIT",
   "datePublished": "2026-04-20",
-  "dateModified": "2026-10-02",
+  "dateModified": "2026-12-08",
   "codeRepository": "https://github.com/mcp-tool-shop-org/incontrol",
   "author": [
     {

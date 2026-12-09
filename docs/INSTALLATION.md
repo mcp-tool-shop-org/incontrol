@@ -1,6 +1,6 @@
 # Installation
 
-Version 2.0.1 is in the Microsoft Store as [InControl-Desktop](https://apps.microsoft.com/detail/9N1FG39JWF83), for Windows 10 version 2004 and later. The Store package carries its own .NET and Windows App SDK. The steps below build the same app from source.
+Version 2.0.2 is in the Microsoft Store as [InControl-Desktop](https://apps.microsoft.com/detail/9N1FG39JWF83), for Windows 10 version 2004 and later. The Store package carries its own .NET and Windows App SDK. The steps below build the same app from source.
 
 The repository is [mcp-tool-shop-org/incontrol](https://github.com/mcp-tool-shop-org/incontrol). A fresh clone of current main is app 2.0.0, not tag `v0.3.0`. Tag `v0.3.0` is an older source-only release. That tag has no MSIX. A GitHub release does not attach a package.
 

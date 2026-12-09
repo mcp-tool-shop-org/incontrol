@@ -556,12 +556,12 @@ public sealed partial class SettingsPage : UserControl
             ?.InformationalVersion;
         if (string.IsNullOrWhiteSpace(informational))
         {
-            return "2.0.1";
+            return "2.0.2";
         }
 
         var plus = informational.IndexOf('+');
         var version = plus >= 0 ? informational[..plus] : informational;
-        return string.IsNullOrWhiteSpace(version) ? "2.0.1" : version.Trim();
+        return string.IsNullOrWhiteSpace(version) ? "2.0.2" : version.Trim();
     }
 
     private async void OnTestVoiceClick(object sender, RoutedEventArgs e)
