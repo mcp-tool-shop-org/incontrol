@@ -17,11 +17,11 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Description>InControl - Ollama chat for Windows, on this PC or over SSH to a GPU you rented</Description>
 
-    <!-- Store package is 2.0.1.0. The Store already has mcp-tool-shop.InControl-Desktop 1.4.0.0. -->
-    <Version>2.0.1</Version>
-    <AssemblyVersion>2.0.1.0</AssemblyVersion>
-    <FileVersion>2.0.1.0</FileVersion>
-    <InformationalVersion>2.0.1</InformationalVersion>
+    <!-- Store package is 2.0.2.0. The Store already has mcp-tool-shop.InControl-Desktop 1.4.0.0. -->
+    <Version>2.0.2</Version>
+    <AssemblyVersion>2.0.2.0</AssemblyVersion>
+    <FileVersion>2.0.2.0</FileVersion>
+    <InformationalVersion>2.0.2</InformationalVersion>
   </PropertyGroup>
 
   <!-- Debug: Unpackaged deployment (framework-dependent for faster dev iteration) -->
@@ -46,7 +46,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
     <GenerateAppInstallerFile>false</GenerateAppInstallerFile>
-    <!-- Leave the fourth part at 0. A build must not walk 2.0.1.0 forward on its own. -->
+    <!-- Leave the fourth part at 0. A build must not walk 2.0.2.0 forward on its own. -->
     <AppxAutoIncrementPackageRevision>false</AppxAutoIncrementPackageRevision>
     <AppxBundle>Never</AppxBundle>
     <AppxPackageDir>..\..\AppPackages\</AppxPackageDir>
