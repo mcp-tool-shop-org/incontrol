@@ -1,7 +1,10 @@
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using InControl.App.Services;
 using InControl.Core.UX;
 
 namespace InControl.App.Controls;
@@ -105,7 +108,17 @@ public sealed partial class ExecutionIndicator : UserControl
             : Visibility.Collapsed;
 
         // Update state text
-        StateText.Text = _state.ToDisplayText();
+        var displayText = _state.ToDisplayText();
+        StateText.Text = displayText;
+
+        var isUrgent = _state == ExecutionState.Issue;
+        AutomationProperties.SetLiveSetting(RootGrid, isUrgent ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
+        WinUiAccessibilityAnnouncer.Resolve().Announce(
+            RootGrid,
+            displayText,
+            liveSetting: isUrgent ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite,
+            assertive: isUrgent,
+            activityId: "InControl.Execution");
 
         // Update icon and progress based on state
         var isExecuting = _state.IsExecuting();

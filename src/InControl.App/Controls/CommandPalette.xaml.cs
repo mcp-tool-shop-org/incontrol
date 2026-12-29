@@ -52,9 +52,20 @@ public sealed partial class CommandPalette : UserControl
 
     private void SetupEventHandlers()
     {
+        KeyDown += OnPaletteKeyDown;
         SearchInput.TextChanged += OnSearchTextChanged;
         SearchInput.KeyDown += OnSearchKeyDown;
         CommandsList.ItemClick += OnCommandClick;
+        CommandsList.KeyDown += OnPaletteKeyDown;
+    }
+
+    private void OnPaletteKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+        }
     }
 
     /// <summary>

@@ -64,7 +64,7 @@
                         <TextBlock Grid.Column="2"
                                    Text="{Binding Shortcut}"
                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    FontFamily="Consolas"
                                    VerticalAlignment="Center" />
                     </Grid>

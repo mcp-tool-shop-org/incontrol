@@ -11,7 +11,8 @@
             <StackPanel Spacing="8">
                 <TextBlock x:Name="GreetingText"
                            Text="Good morning"
-                           Style="{StaticResource TitleTextBlockStyle}" />
+                           Style="{StaticResource TitleTextBlockStyle}"
+                           AutomationProperties.HeadingLevel="Level1" />
 
                 <TextBlock x:Name="SubtitleText"
                            Text="Pick up where you left off, or start something new."
@@ -26,7 +27,8 @@
                     Padding="24">
                 <StackPanel Spacing="20">
                     <TextBlock Text="Quick Start"
-                               Style="{StaticResource SubtitleTextBlockStyle}" />
+                               Style="{StaticResource SubtitleTextBlockStyle}"
+                               AutomationProperties.HeadingLevel="Level2" />
 
                     <!-- Step 1: Choose a Model -->
                     <Grid>
@@ -214,7 +216,7 @@
                         <FontIcon Grid.Column="2"
                                   Glyph="&#xE76C;"
                                   FontSize="12"
-                                  Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
                 </Button>
 
@@ -301,7 +303,7 @@
 
                 <TextBlock Text="Everything runs locally on your machine."
                            Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

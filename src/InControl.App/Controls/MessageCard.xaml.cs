@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Windows.ApplicationModel.DataTransfer;
 using InControl.Core.Models;
 using InControl.ViewModels;
@@ -14,8 +16,8 @@ namespace InControl.App.Controls;
 public sealed partial class MessageCard : UserControl
 {
     private bool _foldedThinking;
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _renderTimer;
-    private string _pendingContent = string.Empty;
+    private Run? _streamingRun;
+    private string _lastThinking = string.Empty;
     /// <summary>
     /// Raised when the user clicks the speak button on an assistant message.
     /// </summary>
@@ -51,8 +53,28 @@ public sealed partial class MessageCard : UserControl
         ReportInappropriateMenuItem.Click += OnReportInappropriateClick;
         AssistantDeleteMenuItem.Click += OnDeleteClick;
 
+        // Keyboard-focusable overflow buttons for message actions
+        UserActionsButton.Click += OnUserActionsClick;
+        AssistantActionsButton.Click += OnAssistantActionsClick;
+
         Loaded += OnCardLoaded;
         Unloaded += OnCardUnloaded;
+    }
+
+    private void OnUserActionsClick(object sender, RoutedEventArgs e)
+    {
+        if (Resources["MessageContextMenu"] is MenuFlyout flyout)
+        {
+            flyout.ShowAt(UserActionsButton);
+        }
+    }
+
+    private void OnAssistantActionsClick(object sender, RoutedEventArgs e)
+    {
+        if (Resources["AssistantContextMenu"] is MenuFlyout flyout)
+        {
+            flyout.ShowAt(AssistantActionsButton);
+        }
     }
 
     /// <summary>
@@ -312,12 +334,14 @@ public sealed partial class MessageCard : UserControl
     {
         HideAllCards();
         ModelOutputCard.Visibility = Visibility.Visible;
-        RenderContent(message.Content, immediately: true);
+        _streamingRun = null;
+        RenderContent(message.Content, isStreaming: message.IsStreaming);
         ShowActivity(message);
         ModelTimestamp.Text = message.TimestampDisplay;
 
         // A recycled card starts over: open while thinking, folded once there is an answer.
         _foldedThinking = !string.IsNullOrEmpty(message.Content);
+        _lastThinking = string.Empty;
         ThinkingExpander.IsExpanded = !_foldedThinking;
         ShowThinking(message);
 
@@ -357,29 +381,31 @@ public sealed partial class MessageCard : UserControl
     }
 
     /// <summary>
-    /// Renders the reply as markdown. While it streams, renders are spaced out so a long
-    /// answer does not re-lay out on every token.
+    /// Renders streaming tokens smoothly into a lightweight plain-text <see cref="Run"/>
+    /// and parses full markdown once streaming completes.
     /// </summary>
-    private void RenderContent(string content, bool immediately)
+    private void RenderContent(string content, bool isStreaming)
     {
-        _pendingContent = content;
-        if (immediately)
+        if (isStreaming)
         {
-            _renderTimer?.Stop();
-            MarkdownRenderer.Render(ModelContent, content);
+            if (_streamingRun is null)
+            {
+                ModelContent.Blocks.Clear();
+                var paragraph = new Paragraph();
+                _streamingRun = new Run();
+                paragraph.Inlines.Add(_streamingRun);
+                ModelContent.Blocks.Add(paragraph);
+            }
+
+            if (!string.Equals(_streamingRun.Text, content, StringComparison.Ordinal))
+            {
+                _streamingRun.Text = content;
+            }
             return;
         }
 
-        if (_renderTimer is null)
-        {
-            _renderTimer = DispatcherQueue.CreateTimer();
-            _renderTimer.Interval = TimeSpan.FromMilliseconds(150);
-            _renderTimer.IsRepeating = false;
-            _renderTimer.Tick += (_, _) => MarkdownRenderer.Render(ModelContent, _pendingContent);
-        }
-
-        if (!_renderTimer.IsRunning)
-            _renderTimer.Start();
+        _streamingRun = null;
+        MarkdownRenderer.Render(ModelContent, content);
     }
 
     /// <summary>
@@ -401,14 +427,33 @@ public sealed partial class MessageCard : UserControl
         ThinkingExpander.Visibility = hasThinking ? Visibility.Visible : Visibility.Collapsed;
         if (!hasThinking)
         {
-            StreamingText.Text = "Receiving output...";
+            _lastThinking = string.Empty;
+            if (!string.Equals(StreamingText.Text, "Receiving output...", StringComparison.Ordinal))
+            {
+                StreamingText.Text = "Receiving output...";
+            }
             return;
         }
 
-        ThinkingText.Text = message.Thinking;
+        if (!string.Equals(_lastThinking, message.Thinking, StringComparison.Ordinal))
+        {
+            _lastThinking = message.Thinking;
+            ThinkingText.Text = message.Thinking;
+        }
+
         var answering = !string.IsNullOrEmpty(message.Content);
-        ThinkingExpander.Header = answering || !message.IsStreaming ? "Thinking" : "Thinking...";
-        StreamingText.Text = answering ? "Receiving output..." : "Thinking...";
+        var header = answering || !message.IsStreaming ? "Thinking" : "Thinking...";
+        if (!Equals(ThinkingExpander.Header, header))
+        {
+            ThinkingExpander.Header = header;
+        }
+
+        var statusText = answering ? "Receiving output..." : "Thinking...";
+        if (!string.Equals(StreamingText.Text, statusText, StringComparison.Ordinal))
+        {
+            StreamingText.Text = statusText;
+        }
+
         if (answering && !_foldedThinking)
         {
             ThinkingExpander.IsExpanded = false;
@@ -445,7 +490,7 @@ public sealed partial class MessageCard : UserControl
                 case nameof(MessageViewModel.Content):
                     if (message.IsAssistant)
                     {
-                        RenderContent(message.Content, immediately: !message.IsStreaming);
+                        RenderContent(message.Content, isStreaming: message.IsStreaming);
                         ShowThinking(message);
                     }
                     break;
@@ -463,7 +508,7 @@ public sealed partial class MessageCard : UserControl
                 case nameof(MessageViewModel.IsStreaming):
                     if (!message.IsStreaming)
                     {
-                        RenderContent(message.Content, immediately: true);
+                        RenderContent(message.Content, isStreaming: false);
                         StreamingIndicator.Visibility = Visibility.Collapsed;
                         ModelFooter.Visibility = Visibility.Visible;
                         UpdateSpeakButton(message);
@@ -487,11 +532,13 @@ public sealed partial class MessageCard : UserControl
             {
                 SpeakIcon.Glyph = "\uE71A"; // Stop icon
                 ToolTipService.SetToolTip(SpeakButton, "Stop speaking");
+                AutomationProperties.SetName(SpeakButton, "Stop speaking");
             }
             else
             {
                 SpeakIcon.Glyph = "\uE767"; // Volume icon
                 ToolTipService.SetToolTip(SpeakButton, "Read aloud");
+                AutomationProperties.SetName(SpeakButton, "Read this response aloud");
             }
         }
         else

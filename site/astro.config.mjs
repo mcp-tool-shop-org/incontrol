@@ -12,7 +12,7 @@ export default defineConfig({
       description: 'Ollama chat for Windows. On this PC, or a GPU you rented, over SSH.',
       logo: {
         src: './src/assets/logo.png',
-        alt: 'InControl',
+        alt: '',
         href: '/incontrol/',
         replacesTitle: false,
       },

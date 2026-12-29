@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI;
 
 namespace InControl.App.Pages;
 
@@ -64,7 +63,7 @@ public sealed partial class ConnectivityPage : UserControl
             // Offline state
             OfflineModeIcon.Glyph = "\uE8CD"; // Airplane
             OfflineModeDescription.Text = "A rented GPU, RunPod lookup, and model download are off. Chat on this PC still works.";
-            ConnectionIndicator.Fill = new SolidColorBrush(Colors.Orange);
+            ConnectionIndicator.Fill = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
             ConnectionStatusText.Text = "Offline";
             DetailStatusText.Text = "Offline (by choice)";
 

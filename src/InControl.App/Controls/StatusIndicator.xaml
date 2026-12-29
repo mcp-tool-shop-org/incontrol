@@ -40,7 +40,7 @@
                     Opacity="0">
                 <FontIcon Glyph="&#xE73E;"
                           FontSize="12"
-                          Foreground="White"
+                          Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
                           VerticalAlignment="Center"
                           HorizontalAlignment="Center" />
             </Border>

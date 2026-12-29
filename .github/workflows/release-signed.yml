@@ -48,16 +48,20 @@ jobs:
     steps:
       - name: Check Signing Conditions
         id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          INPUT_SIGN: ${{ github.event.inputs.sign }}
         run: |
           # Sign if: triggered by tag on main, or manual with sign=true
-          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == refs/tags/v* ]]; then
-            echo "should_sign=true" >> $GITHUB_OUTPUT
+          if [[ "$EVENT_NAME" == "push" && "$REF" == refs/tags/v* ]]; then
+            echo "should_sign=true" >> "$GITHUB_OUTPUT"
             echo "Signing enabled: tag push"
-          elif [[ "${{ github.event.inputs.sign }}" == "true" ]]; then
-            echo "should_sign=true" >> $GITHUB_OUTPUT
+          elif [[ "$INPUT_SIGN" == "true" ]]; then
+            echo "should_sign=true" >> "$GITHUB_OUTPUT"
             echo "Signing enabled: manual trigger"
           else
-            echo "should_sign=false" >> $GITHUB_OUTPUT
+            echo "should_sign=false" >> "$GITHUB_OUTPUT"
             echo "Signing disabled"
           fi
 
@@ -87,16 +91,24 @@ jobs:
       - name: Extract Version
         id: version
         shell: pwsh
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if ('${{ github.event.inputs.version }}') {
-            $version = '${{ github.event.inputs.version }}'
+          if ($env:INPUT_VERSION) {
+            $version = $env:INPUT_VERSION
           } else {
-            $tag = '${{ github.ref_name }}'
+            $tag = $env:REF_NAME
             $version = $tag -replace '^v', ''
           }
 
           if ($version -match '-') {
             Write-Error "Partner Center versions are four numbers. A prerelease suffix cannot be uploaded. Got: $version"
+            exit 1
+          }
+
+          if ($version -notmatch '^\d+\.\d+(\.\d+){0,2}$') {
+            Write-Error "Invalid version format: $version. Use 2.0.0. The manifest version becomes 2.0.0.0."
             exit 1
           }
 
@@ -136,62 +148,86 @@ jobs:
       - name: Generate Metadata
         id: metadata
         shell: pwsh
+        env:
+          COMMIT_SHA: ${{ github.sha }}
         run: |
-          $commitShort = '${{ github.sha }}'.Substring(0, 8)
+          $commitShort = $env:COMMIT_SHA.Substring(0, 8)
           echo "commit_short=$commitShort" >> $env:GITHUB_OUTPUT
 
       - name: Restore
         run: dotnet restore
 
       - name: Build
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ steps.version.outputs.version }}
+          MSIX_VERSION: ${{ steps.version.outputs.msix_version }}
         run: |
-          dotnet build --configuration ${{ env.CONFIGURATION }} --no-restore `
-            -p:Version=${{ steps.version.outputs.version }} `
-            -p:InformationalVersion=${{ steps.version.outputs.version }} `
-            -p:AssemblyVersion=${{ steps.version.outputs.msix_version }} `
-            -p:FileVersion=${{ steps.version.outputs.msix_version }}
+          dotnet build --configuration $env:CONFIGURATION --no-restore `
+            -p:Version=$env:BUILD_VERSION `
+            -p:InformationalVersion=$env:BUILD_VERSION `
+            -p:AssemblyVersion=$env:MSIX_VERSION `
+            -p:FileVersion=$env:MSIX_VERSION
 
       - name: Test
-        run: dotnet test --configuration ${{ env.CONFIGURATION }} --no-build --verbosity normal
+        shell: pwsh
+        run: dotnet test --configuration $env:CONFIGURATION --no-build --verbosity normal
 
       - name: Publish
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ steps.version.outputs.version }}
+          MSIX_VERSION: ${{ steps.version.outputs.msix_version }}
         run: |
           dotnet publish src/InControl.App/InControl.App.csproj `
-            --configuration ${{ env.CONFIGURATION }} `
-            --runtime ${{ env.RUNTIME }} `
+            --configuration $env:CONFIGURATION `
+            --runtime $env:RUNTIME `
             --self-contained true `
             -p:PublishSingleFile=false `
-            -p:Version=${{ steps.version.outputs.version }} `
-            -p:InformationalVersion=${{ steps.version.outputs.version }} `
-            -p:AssemblyVersion=${{ steps.version.outputs.msix_version }} `
-            -p:FileVersion=${{ steps.version.outputs.msix_version }} `
+            -p:Version=$env:BUILD_VERSION `
+            -p:InformationalVersion=$env:BUILD_VERSION `
+            -p:AssemblyVersion=$env:MSIX_VERSION `
+            -p:FileVersion=$env:MSIX_VERSION `
             --output ./publish
 
       - name: Generate Build Provenance
         shell: pwsh
+        env:
+          BUILD_VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          BUILD_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_SHORT: ${{ steps.metadata.outputs.commit_short }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          RUNNER_OS_VAL: ${{ runner.os }}
+          RUNNER_ARCH_VAL: ${{ runner.arch }}
+          WORKFLOW_NAME: ${{ github.workflow }}
+          WORKFLOW_FILE: ${{ github.workflow_ref }}
         run: |
           $provenance = @{
             format = 'incontrol-provenance-v1'
-            version = '${{ steps.version.outputs.version }}'
+            version = $env:BUILD_VERSION
             build = @{
-              number = ${{ github.run_number }}
-              id = '${{ github.run_id }}'
+              number = [int]$env:BUILD_NUMBER
+              id = $env:BUILD_ID
               timestamp = (Get-Date -Format 'o')
             }
             source = @{
-              repository = '${{ github.repository }}'
-              commit = '${{ github.sha }}'
-              commitShort = '${{ steps.metadata.outputs.commit_short }}'
-              ref = '${{ github.ref }}'
-              refName = '${{ github.ref_name }}'
+              repository = $env:REPO
+              commit = $env:COMMIT_SHA
+              commitShort = $env:COMMIT_SHORT
+              ref = $env:REF
+              refName = $env:REF_NAME
             }
             runner = @{
-              os = '${{ runner.os }}'
-              arch = '${{ runner.arch }}'
+              os = $env:RUNNER_OS_VAL
+              arch = $env:RUNNER_ARCH_VAL
             }
             workflow = @{
-              name = '${{ github.workflow }}'
-              file = '${{ github.workflow_ref }}'
+              name = $env:WORKFLOW_NAME
+              file = $env:WORKFLOW_FILE
             }
           }
 
@@ -244,8 +280,11 @@ jobs:
 
       - name: Create MSIX Manifest
         shell: pwsh
+        env:
+          MSIX_VERSION: ${{ needs.build.outputs.msix_version }}
+          SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
         run: |
-          $msixVersion = '${{ needs.build.outputs.msix_version }}'
+          $msixVersion = $env:MSIX_VERSION
           if ($msixVersion -notmatch '^\d+\.\d+\.\d+\.\d+$') {
             Write-Error "MSIX version must be four numbers. Got: $msixVersion"
             exit 1
@@ -255,7 +294,7 @@ jobs:
           # A certificate with any other subject is not uploadable.
           $expectedPublisher = 'CN=5305D976-6952-4F00-9C21-3A5DB090359F'
           $certPath = $env:CERT_PATH
-          $certPassword = '${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}'
+          $certPassword = $env:SIGNING_CERTIFICATE_PASSWORD
           $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($certPath, $certPassword)
           $publisher = $cert.Subject
 
@@ -285,8 +324,10 @@ jobs:
 
       - name: Create MSIX Package
         shell: pwsh
+        env:
+          MSIX_VERSION: ${{ needs.build.outputs.msix_version }}
         run: |
-          $msixVersion = '${{ needs.build.outputs.msix_version }}'
+          $msixVersion = $env:MSIX_VERSION
           $makeappx = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" |
             Sort-Object { [version]($_.Directory.Parent.Name) } -Descending |
             Select-Object -First 1
@@ -347,8 +388,10 @@ jobs:
 
       - name: Generate Checksums
         shell: pwsh
+        env:
+          BUILD_VERSION: ${{ needs.build.outputs.version }}
         run: |
-          $version = '${{ needs.build.outputs.version }}'
+          $version = $env:BUILD_VERSION
           $checksumFile = "./artifacts/checksums-$version.txt"
 
           Get-ChildItem -Path ./artifacts -Filter *.msix | ForEach-Object {
@@ -361,9 +404,12 @@ jobs:
 
       - name: Generate Signature Info
         shell: pwsh
+        env:
+          BUILD_VERSION: ${{ needs.build.outputs.version }}
+          MSIX_VERSION: ${{ needs.build.outputs.msix_version }}
         run: |
-          $version = '${{ needs.build.outputs.version }}'
-          $msixVersion = '${{ needs.build.outputs.msix_version }}'
+          $version = $env:BUILD_VERSION
+          $msixVersion = $env:MSIX_VERSION
 
           $sigInfo = @{
             signed = $true
@@ -479,4 +525,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.build.outputs.version }}
-        run: gh release edit "$TAG" --draft=false --repo "${{ github.repository }}"
+          REPO: ${{ github.repository }}
+        run: gh release edit "$TAG" --draft=false --repo "$REPO"

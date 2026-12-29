@@ -10,7 +10,8 @@
     -->
     <Grid x:Name="OverlayGrid"
           Background="{ThemeResource LayerOnMicaBaseAltFillColorDefaultBrush}"
-          Visibility="Collapsed">
+          Visibility="Collapsed"
+          AutomationProperties.LiveSetting="Polite">
 
         <StackPanel HorizontalAlignment="Center"
                     VerticalAlignment="Center"
@@ -21,7 +22,8 @@
                           IsActive="True"
                           Width="32"
                           Height="32"
-                          HorizontalAlignment="Center" />
+                          HorizontalAlignment="Center"
+                          AutomationProperties.Name="Loading" />
 
             <!-- Loading Message -->
             <TextBlock x:Name="LoadingMessage"
@@ -33,7 +35,7 @@
             <!-- Secondary Message -->
             <TextBlock x:Name="SecondaryMessage"
                        Style="{StaticResource CaptionTextBlockStyle}"
-                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                        HorizontalAlignment="Center"
                        Visibility="Collapsed" />
         </StackPanel>

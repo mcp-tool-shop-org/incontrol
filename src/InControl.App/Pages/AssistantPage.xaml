@@ -20,21 +20,16 @@
 
             <Button x:Name="BackButton"
                     Grid.Column="0"
-                    Padding="8"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    ToolTipService.ToolTip="Back"
-                    VerticalAlignment="Center"
-                    Margin="0,0,12,0">
-                <FontIcon Glyph="&#xE72B;" FontSize="16" />
+                    Style="{StaticResource PageBackButtonStyle}"
+                    VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE72B;" FontSize="{StaticResource IconSizeMD}" />
             </Button>
 
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Text="Assistant"
-                           Style="{StaticResource TitleTextBlockStyle}" />
+                           Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Text="View and configure assistant behavior"
-                           Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                           Style="{StaticResource PageSubtitleStyle}" />
             </StackPanel>
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
@@ -90,7 +85,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Text="Stored Memories"
-                                           Style="{StaticResource SubtitleTextBlockStyle}" />
+                                           Style="{StaticResource SectionHeaderStyle}" />
                                 <TextBlock x:Name="MemoryCountText"
                                            Text="0 items"
                                            Style="{StaticResource CaptionTextBlockStyle}"
@@ -108,7 +103,7 @@
                                         Spacing="12">
                                 <FontIcon Glyph="&#xE7C3;"
                                           FontSize="40"
-                                          Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                           HorizontalAlignment="Center" />
                                 <TextBlock Text="No memories stored"
                                            Style="{StaticResource SubtitleTextBlockStyle}"
@@ -125,7 +120,8 @@
                             <!-- Memory ListView -->
                             <ListView x:Name="MemoryListView"
                                       Visibility="Collapsed"
-                                      SelectionMode="None">
+                                      SelectionMode="None"
+                                      AutomationProperties.Name="Stored memories">
                                 <ListView.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Padding="8">
@@ -141,10 +137,12 @@
                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                             </StackPanel>
                                             <Button Grid.Column="1"
+                                                    Style="{StaticResource GhostButtonStyle}"
+                                                    MinWidth="24"
+                                                    MinHeight="24"
                                                     Padding="8"
-                                                    Background="Transparent"
-                                                    BorderThickness="0"
-                                                    ToolTipService.ToolTip="Remove">
+                                                    ToolTipService.ToolTip="Remove"
+                                                    AutomationProperties.Name="Remove memory">
                                                 <FontIcon Glyph="&#xE74D;" FontSize="12" />
                                             </Button>
                                         </Grid>
@@ -165,7 +163,7 @@
                     <ScrollViewer>
                         <StackPanel Spacing="12">
                             <TextBlock Text="Available Tools"
-                                       Style="{StaticResource SubtitleTextBlockStyle}"
+                                       Style="{StaticResource SectionHeaderStyle}"
                                        Margin="0,0,0,8" />
 
                             <!-- Tool Items -->
@@ -185,7 +183,7 @@
                                                    Style="{StaticResource CaptionTextBlockStyle}"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
-                                    <ToggleSwitch Grid.Column="2" IsOn="True" />
+                                    <ToggleSwitch Grid.Column="2" IsOn="True" AutomationProperties.Name="Enable Web Search" />
                                 </Grid>
                             </Border>
 
@@ -205,7 +203,7 @@
                                                    Style="{StaticResource CaptionTextBlockStyle}"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
-                                    <ToggleSwitch Grid.Column="2" IsOn="False" />
+                                    <ToggleSwitch Grid.Column="2" IsOn="False" AutomationProperties.Name="Enable Code Execution" />
                                 </Grid>
                             </Border>
 
@@ -225,7 +223,7 @@
                                                    Style="{StaticResource CaptionTextBlockStyle}"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
-                                    <ToggleSwitch Grid.Column="2" IsOn="True" />
+                                    <ToggleSwitch Grid.Column="2" IsOn="True" AutomationProperties.Name="Enable File Access" />
                                 </Grid>
                             </Border>
                         </StackPanel>
@@ -251,7 +249,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Recent Activity"
-                                       Style="{StaticResource SubtitleTextBlockStyle}" />
+                                       Style="{StaticResource SectionHeaderStyle}" />
                             <Button Grid.Column="1" x:Name="ClearActivityButton" Content="Clear" Visibility="Collapsed" />
                         </Grid>
 
@@ -280,7 +278,7 @@
                         <!-- Assistant Status -->
                         <StackPanel Spacing="8">
                             <TextBlock Text="Status"
-                                       Style="{StaticResource SubtitleTextBlockStyle}" />
+                                       Style="{StaticResource SectionHeaderStyle}" />
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -288,7 +286,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Assistant enabled"
                                            VerticalAlignment="Center" />
-                                <ToggleSwitch Grid.Column="1" x:Name="AssistantEnabledToggle" IsOn="True" />
+                                <ToggleSwitch Grid.Column="1" x:Name="AssistantEnabledToggle" IsOn="True" AutomationProperties.Name="Assistant enabled" />
                             </Grid>
                         </StackPanel>
 
@@ -297,7 +295,7 @@
                         <!-- Behavior Settings -->
                         <StackPanel Spacing="12">
                             <TextBlock Text="Behavior"
-                                       Style="{StaticResource SubtitleTextBlockStyle}" />
+                                       Style="{StaticResource SectionHeaderStyle}" />
 
                             <ComboBox x:Name="ResponseStyleSelector"
                                       Header="Response style"
@@ -321,7 +319,7 @@
                         <!-- Memory Settings -->
                         <StackPanel Spacing="12">
                             <TextBlock Text="Memory"
-                                       Style="{StaticResource SubtitleTextBlockStyle}" />
+                                       Style="{StaticResource SectionHeaderStyle}" />
 
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -330,7 +328,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Remember conversations"
                                            VerticalAlignment="Center" />
-                                <ToggleSwitch Grid.Column="1" x:Name="RememberToggle" IsOn="True" />
+                                <ToggleSwitch Grid.Column="1" x:Name="RememberToggle" IsOn="True" AutomationProperties.Name="Remember conversations" />
                             </Grid>
 
                             <Grid>
@@ -340,7 +338,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Learn preferences"
                                            VerticalAlignment="Center" />
-                                <ToggleSwitch Grid.Column="1" x:Name="LearnToggle" IsOn="True" />
+                                <ToggleSwitch Grid.Column="1" x:Name="LearnToggle" IsOn="True" AutomationProperties.Name="Learn preferences" />
                             </Grid>
                         </StackPanel>
 
@@ -349,7 +347,7 @@
                         <!-- Instructions -->
                         <StackPanel Spacing="8">
                             <TextBlock Text="Custom Instructions"
-                                       Style="{StaticResource SubtitleTextBlockStyle}" />
+                                       Style="{StaticResource SectionHeaderStyle}" />
                             <TextBlock Text="Add instructions the assistant should always follow."
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -358,7 +356,8 @@
                                      PlaceholderText="e.g., Always respond in bullet points..."
                                      TextWrapping="Wrap"
                                      AcceptsReturn="True"
-                                     Height="100" />
+                                     Height="100"
+                                     AutomationProperties.Name="Custom instructions" />
                         </StackPanel>
 
                     </StackPanel>

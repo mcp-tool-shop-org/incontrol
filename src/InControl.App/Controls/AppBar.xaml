@@ -34,8 +34,7 @@
                 AutomationProperties.Name="InControl Home">
             <TextBlock Text="InControl"
                        Style="{StaticResource TitleTextBlockStyle}"
-                       VerticalAlignment="Center"
-                       AutomationProperties.HeadingLevel="Level1" />
+                       VerticalAlignment="Center" />
         </Button>
 
         <!-- Model Selector (now opens Model Manager) -->
@@ -109,7 +108,7 @@
                 <TextBlock Grid.Column="1"
                            x:Name="ElapsedTimeText"
                            Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            VerticalAlignment="Center"
                            Margin="8,0,0,0"
                            Visibility="Collapsed" />
@@ -118,7 +117,9 @@
                 <Button Grid.Column="2"
                         x:Name="CancelButton"
                         Content="Cancel"
-                        Padding="6,2"
+                        MinWidth="24"
+                        MinHeight="24"
+                        Padding="8,3"
                         Margin="8,0,0,0"
                         FontSize="11"
                         VerticalAlignment="Center"
@@ -147,7 +148,7 @@
                         Padding="4,2">
                     <TextBlock Text="Ctrl+K"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </Border>
             </StackPanel>
             <Button.KeyboardAccelerators>

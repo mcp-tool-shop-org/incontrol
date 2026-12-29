@@ -30,4 +30,23 @@ import { config } from '../site-config';
       {s.kind === 'api' && <ApiList apis={s.apis} />}
     </Section>
   ))}
+
+  <script>
+    const header = document.querySelector('header');
+    const menu = header?.querySelector('details');
+    const summary = menu?.querySelector('summary');
+    if (menu) {
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && menu.open) {
+          menu.open = false;
+          summary?.focus();
+        }
+      });
+      menu.querySelectorAll('a[href^="#"]').forEach((link) => {
+        link.addEventListener('click', () => {
+          menu.open = false;
+        });
+      });
+    }
+  </script>
 </BaseLayout>
