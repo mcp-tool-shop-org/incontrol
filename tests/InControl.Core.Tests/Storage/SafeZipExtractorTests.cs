@@ -121,6 +121,77 @@ public class SafeZipExtractorTests : IDisposable
         await act.Should().ThrowAsync<InvalidDataException>();
     }
 
+    [Fact]
+    public async Task ReadEntryBytesBoundedAsync_HandlesNegativeAndZeroLimits()
+    {
+        var zipPath = CreateZip(("empty.txt", ""), ("nonempty.txt", "a"));
+
+        using var archive = ZipFile.OpenRead(zipPath);
+        var negAct = () => SafeZipExtractor.ReadEntryBytesBoundedAsync(archive.GetEntry("empty.txt")!, maxBytes: -1);
+        await negAct.Should().ThrowAsync<ArgumentOutOfRangeException>();
+
+        var empty = await SafeZipExtractor.ReadEntryBytesBoundedAsync(archive.GetEntry("empty.txt")!, maxBytes: 0);
+        empty.Should().BeEmpty();
+
+        var overflowAct = () => SafeZipExtractor.ReadEntryBytesBoundedAsync(archive.GetEntry("nonempty.txt")!, maxBytes: 0);
+        await overflowAct.Should().ThrowAsync<InvalidDataException>();
+    }
+
+    [Theory]
+    [InlineData(0, 1024, 10)]
+    [InlineData(1024, 0, 10)]
+    [InlineData(1024, 1024, 0)]
+    public async Task ExtractToDirectoryAsync_InvalidOptions_ThrowsArgumentOutOfRangeException(
+        long maxEntryBytes,
+        long maxTotalBytes,
+        int maxEntryCount)
+    {
+        var zipPath = CreateZip(("a.txt", "ok"));
+        var dest = Path.Combine(_testDir, "bad-opts");
+        var options = new SafeZipOptions
+        {
+            MaxEntryBytes = maxEntryBytes,
+            MaxTotalBytes = maxTotalBytes,
+            MaxEntryCount = maxEntryCount
+        };
+
+        var act = () => SafeZipExtractor.ExtractToDirectoryAsync(zipPath, dest, options);
+        await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public async Task ExtractToDirectoryAsync_HandlesExplicitDirectoryAndRootDirectoryEntries()
+    {
+        var zipPath = Path.Combine(_testDir, "dirs.zip");
+        using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            archive.CreateEntry("./");
+            archive.CreateEntry("empty-dir/");
+            var fileEntry = archive.CreateEntry("empty-dir/file.txt");
+            using var writer = new StreamWriter(fileEntry.Open(), new UTF8Encoding(false));
+            await writer.WriteAsync("inside");
+        }
+
+        var dest = Path.Combine(_testDir, "dirs-out");
+        await SafeZipExtractor.ExtractToDirectoryAsync(zipPath, dest);
+
+        Directory.Exists(Path.Combine(dest, "empty-dir")).Should().BeTrue();
+        (await File.ReadAllTextAsync(Path.Combine(dest, "empty-dir", "file.txt"))).Should().Be("inside");
+    }
+
+    [Theory]
+    [InlineData("   ")]
+    [InlineData("bad\0name.txt")]
+    [InlineData(".")]
+    public async Task ExtractToDirectoryAsync_RejectsInvalidOrRootResolvingEntries(string invalidEntryName)
+    {
+        var zipPath = CreateZip((invalidEntryName, "payload"));
+        var dest = Path.Combine(_testDir, "invalid-entry-out");
+
+        var act = () => SafeZipExtractor.ExtractToDirectoryAsync(zipPath, dest);
+        await act.Should().ThrowAsync<InvalidDataException>();
+    }
+
     private string CreateZip(params (string Name, string Content)[] entries)
     {
         var path = Path.Combine(_testDir, $"{Guid.NewGuid():N}.zip");

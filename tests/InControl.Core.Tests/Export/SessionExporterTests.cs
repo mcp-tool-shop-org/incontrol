@@ -473,6 +473,17 @@ public class SessionImporterTests : IDisposable
         };
         var countResult = await SessionImporter.ImportFromArchiveAsync(cumulativeArchive, countCap);
         countResult.IsFailure.Should().BeTrue();
+
+        // Exact cumulative budget exhaustion before reading the next entry
+        var exactCap = new InControl.Core.Storage.SafeZipOptions
+        {
+            MaxEntryBytes = 400,
+            MaxTotalBytes = 400,
+            MaxEntryCount = 10
+        };
+        var exactResult = await SessionImporter.ImportFromArchiveAsync(cumulativeArchive, exactCap);
+        exactResult.IsFailure.Should().BeTrue();
+        exactResult.Error!.Message.Should().Contain("total uncompressed size");
     }
 }
 

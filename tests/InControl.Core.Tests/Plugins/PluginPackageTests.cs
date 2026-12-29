@@ -458,6 +458,85 @@ public class PluginPackageTests : IDisposable
         Assert.Contains("\"1.0.0\"", installedManifest);
     }
 
+    [Fact]
+    public async Task SignPackageAsync_WithRsaAndResign_VerifiesWithTrustedKeyAndSkipsBlankKeys()
+    {
+        var packagePath = await CreateTestPackageAsync("rsa-signed", "1.0.0");
+        using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Update))
+        {
+            archive.CreateEntry("assets/");
+        }
+
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        var publicPem = rsa.ExportSubjectPublicKeyInfoPem();
+
+        // Sign twice to exercise replacing an existing SIGNATURE entry.
+        await PluginPackage.SignPackageAsync(packagePath, rsa);
+        await PluginPackage.SignPackageAsync(packagePath, rsa);
+
+        var verified = await PluginPackage.OpenAsync(packagePath, ["   ", "not-a-valid-pem", publicPem]);
+        Assert.True(verified.Success);
+        Assert.True(verified.Package!.HasSignature);
+
+        var emptyKeys = await PluginPackage.OpenAsync(packagePath, []);
+        Assert.True(emptyKeys.Success);
+        Assert.False(emptyKeys.Package!.HasSignature);
+    }
+
+    [Theory]
+    [InlineData("not valid json")]
+    [InlineData("{\"version\":2,\"algorithm\":\"ECDSA-SHA256\",\"signature\":\"AAAA\"}")]
+    [InlineData("{\"version\":1,\"algorithm\":\"ECDSA-SHA256\",\"signature\":\"not!!base64\"}")]
+    [InlineData("{\"version\":1,\"algorithm\":\"UNKNOWN-ALG\",\"signature\":\"AAAA\"}")]
+    public async Task OpenAsync_MalformedOrUnsupportedSignatureEnvelope_ReportsUnsigned(string signaturePayload)
+    {
+        var packagePath = await CreateTestPackageAsync("bad-sig", "1.0.0");
+        using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Update))
+        {
+            var sig = archive.CreateEntry("SIGNATURE");
+            using var writer = new StreamWriter(sig.Open());
+            await writer.WriteAsync(signaturePayload);
+        }
+
+        using var ecdsa = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var result = await PluginPackage.OpenAsync(packagePath, [ecdsa.ExportSubjectPublicKeyInfoPem()]);
+
+        Assert.True(result.Success);
+        Assert.False(result.Package!.HasSignature);
+    }
+
+    [Fact]
+    public async Task OpenAsync_OversizedSignatureEntry_ReportsUnsigned()
+    {
+        var packagePath = await CreateTestPackageAsync("huge-sig", "1.0.0");
+        using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Update))
+        {
+            var sig = archive.CreateEntry("SIGNATURE");
+            using var writer = new StreamWriter(sig.Open());
+            await writer.WriteAsync(new string('A', (int)PluginPackage.MaxSignatureBytes + 256));
+        }
+
+        using var ecdsa = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var result = await PluginPackage.OpenAsync(packagePath, [ecdsa.ExportSubjectPublicKeyInfoPem()]);
+
+        Assert.True(result.Success);
+        Assert.False(result.Package!.HasSignature);
+    }
+
+    [Fact]
+    public async Task ExtractToAsync_WhenPackageDeletedAfterOpen_FailsGracefully()
+    {
+        var packagePath = await CreateTestPackageAsync("deleted-after-open", "1.0.0");
+        var openResult = await PluginPackage.OpenAsync(packagePath);
+        Assert.True(openResult.Success);
+
+        File.Delete(packagePath);
+
+        var extractResult = await openResult.Package!.ExtractToAsync(_pluginsDir);
+        Assert.False(extractResult.Success);
+        Assert.Contains("not found", extractResult.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
     #endregion
 
     #region PluginInstaller Tests
