@@ -155,14 +155,29 @@ public sealed class ConversationViewModel : INotifyPropertyChanged
     public string SessionTitle => _conversation?.Title ?? UXStrings.Session.EmptyTitle;
 
     /// <summary>
-    /// Loads a conversation into the view.
-    /// </summary>
-    /// <summary>
-    /// Reloads the stored conversation after a reply, keeping the reply's tool lines and
-    /// thinking on the last answer. Those are shown, not saved, so the reload would drop them.
+    /// Reconciles the stored conversation after a reply, updating the streaming message in place
+    /// so existing cards are not torn down and rebuilt, while keeping tool activity and thinking.
+    /// Falls back to a full reload if the transcript shape no longer matches.
     /// </summary>
     public void LoadConversationKeepingReplyExtras(Core.Models.Conversation conversation)
     {
+        if (CanReconcileStreamingReply(conversation))
+        {
+            if (Messages.Count >= 2 && Messages[^2].Id != conversation.Messages[^2].Id)
+            {
+                Messages[^2].ReconcilePersistedMessage(conversation.Messages[^2]);
+            }
+
+            _streamingMessage!.CompleteStreaming(conversation.Messages[^1]);
+            _conversation = conversation;
+            _streamingMessage = null;
+
+            UpdateViewState();
+            OnPropertyChanged(nameof(SessionTitle));
+            OnPropertyChanged(nameof(HasMessages));
+            return;
+        }
+
         var activity = _streamingMessage?.Activity ?? string.Empty;
         var thinking = _streamingMessage?.Thinking ?? string.Empty;
         LoadConversation(conversation);
@@ -175,8 +190,46 @@ public sealed class ConversationViewModel : INotifyPropertyChanged
         last.Thinking = thinking;
     }
 
+    private bool CanReconcileStreamingReply(Core.Models.Conversation conversation)
+    {
+        if (_streamingMessage is null)
+            return false;
+
+        if (_conversation is not null && _conversation.Id != conversation.Id)
+            return false;
+
+        if (conversation.Messages.Count != Messages.Count || Messages.Count == 0)
+            return false;
+
+        if (!ReferenceEquals(Messages[^1], _streamingMessage))
+            return false;
+
+        if (conversation.Messages[^1].Role != MessageRole.Assistant)
+            return false;
+
+        for (var i = 0; i < Messages.Count - 1; i++)
+        {
+            var existing = Messages[i];
+            var persisted = conversation.Messages[i];
+            if (existing.Id == persisted.Id)
+                continue;
+
+            // Allow reconciling the optimistic user prompt added by AddUserIntent right before BeginModelOutput.
+            var isOptimisticUserPrompt = i == Messages.Count - 2
+                && existing.Role == MessageRole.User
+                && persisted.Role == MessageRole.User
+                && string.Equals(existing.Content, persisted.Content, StringComparison.Ordinal);
+
+            if (!isOptimisticUserPrompt)
+                return false;
+        }
+
+        return true;
+    }
+
     public void LoadConversation(Core.Models.Conversation conversation)
     {
+        _streamingMessage?.CancelStreaming();
         _conversation = conversation;
         _streamingMessage = null;
         Messages.Clear();
@@ -196,6 +249,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged
     /// </summary>
     public void ClearConversation()
     {
+        _streamingMessage?.CancelStreaming();
         _conversation = null;
         _streamingMessage = null;
         Messages.Clear();
@@ -285,11 +339,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged
     {
         if (_streamingMessage != null)
         {
-            var index = Messages.IndexOf(_streamingMessage);
-            if (index >= 0)
-            {
-                Messages[index] = new MessageViewModel(finalMessage);
-            }
+            _streamingMessage.CompleteStreaming(finalMessage);
             _streamingMessage = null;
         }
 
@@ -318,6 +368,7 @@ public sealed class ConversationViewModel : INotifyPropertyChanged
     {
         if (_streamingMessage != null)
         {
+            _streamingMessage.CancelStreaming();
             Messages.Remove(_streamingMessage);
             _streamingMessage = null;
         }

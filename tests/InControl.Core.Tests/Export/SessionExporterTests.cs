@@ -421,6 +421,59 @@ public class SessionImporterTests : IDisposable
         result.Value.Should().Contain(c => c.Title.Contains("Conversation 1"));
         result.Value.Should().Contain(c => c.Title.Contains("Conversation 2"));
     }
+
+    [Fact]
+    public async Task ImportFromArchiveAsync_RejectsOversizedEntryOrCumulativeBytesOrEntryCount()
+    {
+        // Oversized single entry
+        var largeArchive = Path.Combine(_testDir, "oversized-entry.zip");
+        using (var archive = System.IO.Compression.ZipFile.Open(largeArchive, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry("conversations/big.json");
+            using var writer = new StreamWriter(entry.Open());
+            await writer.WriteAsync(new string(' ', 4096));
+        }
+
+        var singleCap = new InControl.Core.Storage.SafeZipOptions
+        {
+            MaxEntryBytes = 512,
+            MaxTotalBytes = 10240,
+            MaxEntryCount = 10
+        };
+        var singleResult = await SessionImporter.ImportFromArchiveAsync(largeArchive, singleCap);
+        singleResult.IsFailure.Should().BeTrue();
+
+        // Cumulative total cap across multiple entries
+        var cumulativeArchive = Path.Combine(_testDir, "cumulative.zip");
+        using (var archive = System.IO.Compression.ZipFile.Open(cumulativeArchive, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                var entry = archive.CreateEntry($"conversations/c{i}.json");
+                using var writer = new StreamWriter(entry.Open());
+                await writer.WriteAsync(new string('a', 400));
+            }
+        }
+
+        var totalCap = new InControl.Core.Storage.SafeZipOptions
+        {
+            MaxEntryBytes = 1024,
+            MaxTotalBytes = 1000,
+            MaxEntryCount = 10
+        };
+        var totalResult = await SessionImporter.ImportFromArchiveAsync(cumulativeArchive, totalCap);
+        totalResult.IsFailure.Should().BeTrue();
+
+        // Entry count cap
+        var countCap = new InControl.Core.Storage.SafeZipOptions
+        {
+            MaxEntryBytes = 10240,
+            MaxTotalBytes = 102400,
+            MaxEntryCount = 2
+        };
+        var countResult = await SessionImporter.ImportFromArchiveAsync(cumulativeArchive, countCap);
+        countResult.IsFailure.Should().BeTrue();
+    }
 }
 
 public class ExportFormatTests

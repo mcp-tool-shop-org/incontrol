@@ -12,8 +12,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="InControl.Services.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="KokoroSharp" />
     <PackageReference Include="KokoroSharp.CPU" />
     <PackageReference Include="System.Speech" />

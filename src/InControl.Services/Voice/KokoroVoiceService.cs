@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using KokoroSharp;
@@ -20,6 +21,9 @@ public sealed class KokoroVoiceService : IVoiceService, IDisposable
     private readonly IOptions<VoiceOptions> _options;
     private readonly IAudioPlayer _audioPlayer;
     private readonly ILogger<KokoroVoiceService> _logger;
+    private readonly HttpMessageHandler? _httpHandler;
+    private readonly string? _cachePathOverride;
+    private readonly Func<string, KokoroTTS>? _modelLoader;
     private readonly SemaphoreSlim _speakLock = new(1, 1);
     private readonly SemaphoreSlim _playerLock = new(1, 1);
     private readonly SemaphoreSlim _initLock = new(1, 1);
@@ -44,7 +48,12 @@ public sealed class KokoroVoiceService : IVoiceService, IDisposable
     /// <summary>
     /// The float32 model KokoroSharp 0.6.2 itself downloads for <see cref="KModel.float32"/>.
     /// </summary>
-    private const string ModelDownloadUrl = "https://github.com/taylorchu/kokoro-onnx/releases/download/v0.2.0/kokoro.onnx";
+    internal const string ModelDownloadUrl = "https://github.com/taylorchu/kokoro-onnx/releases/download/v0.2.0/kokoro.onnx";
+
+    /// <summary>
+    /// Pinned SHA-256 hex digest for the v0.2.0 float32 <c>kokoro.onnx</c> release asset (325,532,387 bytes).
+    /// </summary>
+    public const string DefaultModelSha256 = "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5";
 
     private VoiceConnectionState _connectionState = VoiceConnectionState.Disconnected;
     private bool _isSpeaking;
@@ -99,10 +108,24 @@ public sealed class KokoroVoiceService : IVoiceService, IDisposable
         IOptions<VoiceOptions> options,
         IAudioPlayer audioPlayer,
         ILogger<KokoroVoiceService> logger)
+        : this(options, audioPlayer, logger, httpHandler: null, cachePathOverride: null, modelLoader: null)
+    {
+    }
+
+    internal KokoroVoiceService(
+        IOptions<VoiceOptions> options,
+        IAudioPlayer audioPlayer,
+        ILogger<KokoroVoiceService> logger,
+        HttpMessageHandler? httpHandler,
+        string? cachePathOverride = null,
+        Func<string, KokoroTTS>? modelLoader = null)
     {
         _options = options;
         _audioPlayer = audioPlayer;
         _logger = logger;
+        _httpHandler = httpHandler;
+        _cachePathOverride = cachePathOverride;
+        _modelLoader = modelLoader;
     }
 
     /// <inheritdoc />
@@ -432,7 +455,7 @@ public sealed class KokoroVoiceService : IVoiceService, IDisposable
             // Voices ship beside the exe. A packaged launch starts in System32, so never use a relative path.
             KokoroVoiceManager.LoadVoicesFromPath(Path.Combine(AppContext.BaseDirectory, "voices"));
 
-            _engine = await LoadModelAsync(opts);
+            _engine = await LoadModelAsync(opts, ct);
 
             // Populate available voices
             _availableVoices = KokoroVoiceManager.Voices
@@ -450,40 +473,228 @@ public sealed class KokoroVoiceService : IVoiceService, IDisposable
         }
     }
 
-    private async Task<KokoroTTS> LoadModelAsync(VoiceOptions opts)
+    private async Task<KokoroTTS> LoadModelAsync(VoiceOptions opts, CancellationToken ct)
     {
-        if (!string.IsNullOrWhiteSpace(opts.ModelPath))
-            return KokoroTTS.LoadModel(Path.GetFullPath(opts.ModelPath));
+        var modelPath = await EnsureModelFileAsync(opts, ct);
+        return _modelLoader is not null
+            ? _modelLoader(modelPath)
+            : KokoroTTS.LoadModel(modelPath);
+    }
 
-        Directory.CreateDirectory(DataPaths.Cache);
-        var cachePath = Path.GetFullPath(Path.Combine(DataPaths.Cache, WorkingDirectoryModelFileName));
+    /// <summary>
+    /// Resolves, downloads if needed, and SHA-256-verifies the ONNX model file before loading.
+    /// Corrupted or mismatched cached files and partial downloads are deleted immediately.
+    /// </summary>
+    internal async Task<string> EnsureModelFileAsync(VoiceOptions opts, CancellationToken ct)
+    {
+        var maxBytes = opts.MaxModelBytes > 0 ? opts.MaxModelBytes : VoiceOptions.DefaultMaxModelBytes;
+
+        if (!string.IsNullOrWhiteSpace(opts.ModelPath))
+        {
+            var customPath = Path.GetFullPath(opts.ModelPath);
+            if (!File.Exists(customPath))
+                throw new FileNotFoundException($"Configured voice model not found: {customPath}", customPath);
+
+            if (!string.IsNullOrWhiteSpace(opts.ExpectedSha256))
+            {
+                var expectedCustom = NormalizeSha256(opts.ExpectedSha256);
+                await VerifyFileIntegrityAsync(customPath, expectedCustom, maxBytes, deleteOnMismatch: false, ct);
+            }
+
+            return customPath;
+        }
+
+        var expectedHash = NormalizeSha256(string.IsNullOrWhiteSpace(opts.ExpectedSha256)
+            ? DefaultModelSha256
+            : opts.ExpectedSha256);
+
+        var cachePath = !string.IsNullOrWhiteSpace(_cachePathOverride)
+            ? Path.GetFullPath(_cachePathOverride)
+            : Path.GetFullPath(Path.Combine(DataPaths.Cache, WorkingDirectoryModelFileName));
+
+        var cacheDir = Path.GetDirectoryName(cachePath);
+        if (!string.IsNullOrEmpty(cacheDir))
+            Directory.CreateDirectory(cacheDir);
+
         if (File.Exists(cachePath))
         {
+            await VerifyFileIntegrityAsync(cachePath, expectedHash, maxBytes, deleteOnMismatch: true, ct);
             DeleteWorkingDirectoryCopy(cachePath);
-            return KokoroTTS.LoadModel(cachePath);
+            return cachePath;
         }
 
         // KokoroSharp 0.6.2 downloads beside the process, which is read-only in an MSIX install.
         // Fetch the same float32 file straight into the app cache instead.
-        await DownloadModelAsync(cachePath);
-        return KokoroTTS.LoadModel(cachePath);
+        var timeoutSeconds = opts.DownloadTimeoutSeconds > 0
+            ? opts.DownloadTimeoutSeconds
+            : VoiceOptions.DefaultDownloadTimeoutSeconds;
+
+        await DownloadModelAsync(cachePath, expectedHash, maxBytes, TimeSpan.FromSeconds(timeoutSeconds), ct);
+        return cachePath;
     }
 
-    private async Task DownloadModelAsync(string cachePath)
+    private async Task DownloadModelAsync(
+        string cachePath,
+        string expectedSha256,
+        long maxBytes,
+        TimeSpan timeout,
+        CancellationToken ct)
     {
         var partial = cachePath + ".part";
         _logger.LogInformation("Downloading voice model from {Url}", ModelDownloadUrl);
 
-        using (var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan })
-        using (var response = await http.GetAsync(ModelDownloadUrl, HttpCompletionOption.ResponseHeadersRead))
+        try
         {
-            response.EnsureSuccessStatusCode();
-            await using var source = await response.Content.ReadAsStreamAsync();
-            await using var target = File.Create(partial);
-            await source.CopyToAsync(target);
-        }
+            using var http = _httpHandler is null
+                ? new HttpClient { Timeout = timeout }
+                : new HttpClient(_httpHandler, disposeHandler: false) { Timeout = timeout };
 
-        File.Move(partial, cachePath, overwrite: true);
+            using var response = await http.GetAsync(ModelDownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+            response.EnsureSuccessStatusCode();
+
+            if (response.Content.Headers.ContentLength is long contentLength && contentLength > maxBytes)
+            {
+                throw new InvalidDataException(
+                    $"Voice model download size ({contentLength} bytes) exceeds maximum allowed ({maxBytes} bytes).");
+            }
+
+            string actualHash;
+            await using (var source = await response.Content.ReadAsStreamAsync(ct))
+            await using (var target = new FileStream(
+                partial,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                81920,
+                FileOptions.Asynchronous))
+            {
+                using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                var buffer = new byte[81920];
+                long totalRead = 0;
+                int read;
+
+                while ((read = await source.ReadAsync(buffer, ct)) > 0)
+                {
+                    totalRead += read;
+                    if (totalRead > maxBytes)
+                    {
+                        throw new InvalidDataException(
+                            $"Voice model download exceeded maximum allowed size of {maxBytes} bytes.");
+                    }
+
+                    hasher.AppendData(buffer, 0, read);
+                    await target.WriteAsync(buffer.AsMemory(0, read), ct);
+                }
+
+                await target.FlushAsync(ct);
+                actualHash = Convert.ToHexString(hasher.GetCurrentHash()).ToLowerInvariant();
+            }
+
+            if (!DigestsMatch(actualHash, expectedSha256))
+            {
+                throw new InvalidDataException(
+                    $"Voice model SHA-256 mismatch: expected {expectedSha256}, got {actualHash}.");
+            }
+
+            File.Move(partial, cachePath, overwrite: true);
+        }
+        catch
+        {
+            TryDeleteFile(partial);
+            throw;
+        }
+    }
+
+    private async Task VerifyFileIntegrityAsync(
+        string filePath,
+        string expectedSha256,
+        long maxBytes,
+        bool deleteOnMismatch,
+        CancellationToken ct)
+    {
+        try
+        {
+            var info = new FileInfo(filePath);
+            if (info.Length > maxBytes)
+            {
+                throw new InvalidDataException(
+                    $"Voice model file '{Path.GetFileName(filePath)}' ({info.Length} bytes) exceeds maximum allowed ({maxBytes} bytes).");
+            }
+
+            string actualHash;
+            await using (var stream = new FileStream(
+                filePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                81920,
+                FileOptions.Asynchronous))
+            {
+                using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                var buffer = new byte[81920];
+                long totalRead = 0;
+                int read;
+
+                while ((read = await stream.ReadAsync(buffer, ct)) > 0)
+                {
+                    totalRead += read;
+                    if (totalRead > maxBytes)
+                    {
+                        throw new InvalidDataException(
+                            $"Voice model file exceeded maximum allowed size of {maxBytes} bytes.");
+                    }
+
+                    hasher.AppendData(buffer, 0, read);
+                }
+
+                actualHash = Convert.ToHexString(hasher.GetCurrentHash()).ToLowerInvariant();
+            }
+
+            if (!DigestsMatch(actualHash, expectedSha256))
+            {
+                throw new InvalidDataException(
+                    $"Voice model SHA-256 mismatch: expected {expectedSha256}, got {actualHash}.");
+            }
+        }
+        catch (InvalidDataException)
+        {
+            if (deleteOnMismatch)
+            {
+                _logger.LogWarning("Removing corrupted or mismatched cached voice model at {Path}", filePath);
+                TryDeleteFile(filePath);
+            }
+
+            throw;
+        }
+    }
+
+    private static string NormalizeSha256(string hex)
+    {
+        var normalized = hex.Trim().ToLowerInvariant();
+        if (normalized.Length != 64 || !normalized.All(Uri.IsHexDigit))
+            throw new ArgumentException("Expected SHA-256 digest must be a 64-character hexadecimal string.", nameof(hex));
+
+        return normalized;
+    }
+
+    private static bool DigestsMatch(string actualHex, string expectedHex)
+    {
+        var actualBytes = Convert.FromHexString(actualHex);
+        var expectedBytes = Convert.FromHexString(expectedHex);
+        return CryptographicOperations.FixedTimeEquals(actualBytes, expectedBytes);
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch
+        {
+            // Best-effort cleanup of corrupt or partial file.
+        }
     }
 
     private static void DeleteWorkingDirectoryCopy(string cachePath)

@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="InControl.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\InControl.Core\InControl.Core.csproj" />
     <ProjectReference Include="..\InControl.Services\InControl.Services.csproj" />
   </ItemGroup>

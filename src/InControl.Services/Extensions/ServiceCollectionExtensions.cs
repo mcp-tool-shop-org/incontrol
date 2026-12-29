@@ -24,6 +24,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
         services.AddSingleton<IFileStore, FileStore>();
+        services.AddSingleton<IDataProtector, DpapiAesGcmDataProtector>();
         services.AddSingleton<IConversationStorage, JsonConversationStorage>();
         services.AddSingleton<IProjectLibrary, JsonProjectLibrary>();
         services.AddSingleton<ISessionMemory, JsonSessionMemory>();

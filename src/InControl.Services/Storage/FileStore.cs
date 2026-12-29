@@ -10,6 +10,9 @@ namespace InControl.Services.Storage;
 /// </summary>
 public sealed class FileStore : IFileStore
 {
+    private static readonly byte[] Utf8Bom = Encoding.UTF8.GetPreamble();
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
     private readonly ILogger<FileStore> _logger;
     private readonly string _rootPath;
     private readonly HashSet<string> _allowedRoots;
@@ -131,9 +134,18 @@ public sealed class FileStore : IFileStore
         try
         {
             EnsureDirectoryExists(Path.GetDirectoryName(fullPath)!);
-            // File.WriteAllText with Encoding.UTF8 writes a BOM, so keep the same bytes.
-            await WriteAtomicAsync(fullPath, [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(content)], ct);
-            _logger.LogDebug("Wrote {Bytes} bytes to {Path}", content.Length, relativePath);
+            // Stream UTF-8 BOM + encoded text directly without allocating a full duplicate byte[] copy.
+            await WriteAtomicAsync(fullPath, async (stream, token) =>
+            {
+                await stream.WriteAsync(Utf8Bom, token);
+                if (content.Length > 0)
+                {
+                    await using var writer = new StreamWriter(stream, Utf8NoBom, bufferSize: 16384, leaveOpen: true);
+                    await writer.WriteAsync(content.AsMemory(), token);
+                    await writer.FlushAsync(token);
+                }
+            }, ct);
+            _logger.LogDebug("Wrote {Chars} chars to {Path}", content.Length, relativePath);
             return Result.Success();
         }
         catch (OperationCanceledException)
@@ -163,7 +175,7 @@ public sealed class FileStore : IFileStore
         try
         {
             EnsureDirectoryExists(Path.GetDirectoryName(fullPath)!);
-            await WriteAtomicAsync(fullPath, content, ct);
+            await WriteAtomicAsync(fullPath, (stream, token) => stream.WriteAsync(content, token).AsTask(), ct);
             _logger.LogDebug("Wrote {Bytes} bytes to {Path}", content.Length, relativePath);
             return Result.Success();
         }
@@ -263,7 +275,10 @@ public sealed class FileStore : IFileStore
     /// Writes to a temp file in the same folder, flushes it to disk, then swaps it in.
     /// A crash or a failed write leaves the previous file whole.
     /// </summary>
-    private static async Task WriteAtomicAsync(string fullPath, byte[] bytes, CancellationToken ct)
+    private static async Task WriteAtomicAsync(
+        string fullPath,
+        Func<FileStream, CancellationToken, Task> writeContent,
+        CancellationToken ct)
     {
         var temp = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -271,7 +286,7 @@ public sealed class FileStore : IFileStore
             await using (var stream = new FileStream(
                 temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
             {
-                await stream.WriteAsync(bytes, ct);
+                await writeContent(stream, ct);
                 await stream.FlushAsync(ct);
                 stream.Flush(flushToDisk: true);
             }
