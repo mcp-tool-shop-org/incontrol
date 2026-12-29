@@ -26,7 +26,8 @@
 
             <TextBlock x:Name="StepTitle"
                        Text="Welcome to InControl"
-                       Style="{StaticResource TitleTextBlockStyle}" />
+                       Style="{StaticResource TitleTextBlockStyle}"
+                       AutomationProperties.HeadingLevel="Level1" />
 
             <TextBlock x:Name="StepDescription"
                        Text="A local AI workstation for your RTX GPU."
@@ -97,7 +98,7 @@
                 <StackPanel Spacing="8" HorizontalAlignment="Center">
                     <TextBlock Text="InControl works with:"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                HorizontalAlignment="Center" />
 
                     <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
@@ -117,9 +118,11 @@
                         VerticalAlignment="Center"
                         Visibility="Collapsed">
                 <ComboBox x:Name="ModelSelector"
+                          Header="Model"
                           PlaceholderText="Select a model"
                           HorizontalAlignment="Stretch"
-                          SelectionChanged="ModelSelector_SelectionChanged">
+                          SelectionChanged="ModelSelector_SelectionChanged"
+                          AutomationProperties.Name="Select a model">
                     <!-- Models will be populated from code -->
                 </ComboBox>
 

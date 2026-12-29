@@ -55,7 +55,10 @@
                 <Button Grid.Column="2"
                         x:Name="DismissButton"
                         Style="{StaticResource GhostButtonStyle}"
+                        MinWidth="24"
+                        MinHeight="24"
                         ToolTipService.ToolTip="Dismiss"
+                        AutomationProperties.Name="Dismiss issue"
                         Padding="4">
                     <FontIcon Glyph="&#xE711;" FontSize="12" />
                 </Button>
@@ -83,7 +86,7 @@
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="•"
                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <TextBlock Text="{Binding}"
                                            Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"

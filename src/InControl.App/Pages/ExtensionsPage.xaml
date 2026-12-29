@@ -20,21 +20,16 @@
 
             <Button x:Name="BackButton"
                     Grid.Column="0"
-                    Padding="8"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    ToolTipService.ToolTip="Back"
-                    VerticalAlignment="Center"
-                    Margin="0,0,12,0">
-                <FontIcon Glyph="&#xE72B;" FontSize="16" />
+                    Style="{StaticResource PageBackButtonStyle}"
+                    VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE72B;" FontSize="{StaticResource IconSizeMD}" />
             </Button>
 
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Text="Extensions"
-                           Style="{StaticResource TitleTextBlockStyle}" />
+                           Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Text="Extend InControl with plugins and integrations"
-                           Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                           Style="{StaticResource PageSubtitleStyle}" />
             </StackPanel>
 
             <Button Grid.Column="2" x:Name="InstallButton" Visibility="Collapsed">
@@ -74,7 +69,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="SectionTitle"
                                Text="Installed Extensions"
-                               Style="{StaticResource SubtitleTextBlockStyle}"
+                               Style="{StaticResource SectionHeaderStyle}"
                                VerticalAlignment="Center" />
                     <TextBlock x:Name="ExtensionCountText"
                                Grid.Column="1"
@@ -96,7 +91,7 @@
                                     Spacing="16">
                             <FontIcon Glyph="&#xEA86;"
                                       FontSize="48"
-                                      Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock Text="No extensions installed"
                                        Style="{StaticResource SubtitleTextBlockStyle}"
                                        HorizontalAlignment="Center" />
@@ -119,7 +114,8 @@
                     <!-- Extensions ListView -->
                     <ListView x:Name="ExtensionsListView"
                               Visibility="Collapsed"
-                              SelectionMode="None">
+                              SelectionMode="None"
+                              AutomationProperties.Name="Extensions list">
                         <ListView.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -141,7 +137,7 @@
                                                 Margin="0,0,16,0">
                                             <FontIcon Glyph="{Binding Icon}"
                                                       FontSize="24"
-                                                      Foreground="White"
+                                                      Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
                                                       HorizontalAlignment="Center"
                                                       VerticalAlignment="Center" />
                                         </Border>
@@ -157,13 +153,13 @@
                                             <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
                                                 <TextBlock Text="{Binding Version}"
                                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                 <TextBlock Text="•"
                                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                 <TextBlock Text="{Binding Author}"
                                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                             </StackPanel>
                                         </StackPanel>
 
@@ -172,9 +168,14 @@
                                             <ToggleSwitch IsOn="{Binding IsEnabled}"
                                                           OnContent="On"
                                                           OffContent="Off"
-                                                          ToolTipService.ToolTip="Enable or disable this extension" />
-                                            <Button Padding="8" Background="Transparent" BorderThickness="0"
-                                                    ToolTipService.ToolTip="More options">
+                                                          ToolTipService.ToolTip="Enable or disable this extension"
+                                                          AutomationProperties.Name="Enable extension" />
+                                            <Button Style="{StaticResource GhostButtonStyle}"
+                                                    MinWidth="24"
+                                                    MinHeight="24"
+                                                    Padding="8"
+                                                    ToolTipService.ToolTip="More options"
+                                                    AutomationProperties.Name="More extension options">
                                                 <FontIcon Glyph="&#xE712;" FontSize="14" />
                                             </Button>
                                         </StackPanel>
@@ -198,7 +199,7 @@
                         <StackPanel x:Name="NoSelectionState" Spacing="12">
                             <FontIcon Glyph="&#xEA86;"
                                       FontSize="32"
-                                      Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                       HorizontalAlignment="Center" />
                             <TextBlock Text="Select an extension"
                                        Style="{StaticResource SubtitleTextBlockStyle}"
@@ -258,7 +259,7 @@
                         <!-- Activity Log -->
                         <StackPanel Spacing="8">
                             <TextBlock Text="Recent Activity"
-                                       Style="{StaticResource SubtitleTextBlockStyle}" />
+                                       Style="{StaticResource SectionHeaderStyle}" />
                             <TextBlock Text="Extension activity will appear here."
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

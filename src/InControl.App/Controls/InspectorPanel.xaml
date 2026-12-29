@@ -33,13 +33,16 @@
                 <TextBlock Grid.Column="2"
                            Text="{Binding SizeText}"
                            Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            VerticalAlignment="Center" />
 
                 <!-- Remove Button -->
                 <Button Grid.Column="3"
+                        MinWidth="24"
+                        MinHeight="24"
                         Padding="4"
-                        ToolTipService.ToolTip="Remove">
+                        ToolTipService.ToolTip="Remove"
+                        AutomationProperties.Name="Remove context item">
                     <FontIcon Glyph="&#xE711;" FontSize="10" />
                 </Button>
             </Grid>
@@ -82,7 +85,10 @@
                 <!-- Close Button -->
                 <Button Grid.Column="1"
                         x:Name="CloseButton"
+                        MinWidth="24"
+                        MinHeight="24"
                         ToolTipService.ToolTip="Close inspector"
+                        AutomationProperties.Name="Close inspector"
                         Margin="0,0,8,0">
                     <FontIcon Glyph="&#xE711;" FontSize="12" />
                 </Button>
@@ -95,7 +101,8 @@
                             Visibility="Visible"
                             Spacing="16">
                     <TextBlock Text="Run"
-                               Style="{StaticResource BodyStrongTextBlockStyle}" />
+                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                               AutomationProperties.HeadingLevel="Level2" />
 
                     <!-- Device Info -->
                     <StackPanel Spacing="4">
@@ -163,7 +170,8 @@
                             Visibility="Collapsed"
                             Spacing="16">
                     <TextBlock Text="Context"
-                               Style="{StaticResource BodyStrongTextBlockStyle}" />
+                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                               AutomationProperties.HeadingLevel="Level2" />
 
                     <!-- Empty State -->
                     <StackPanel x:Name="ContextEmptyState"
@@ -171,21 +179,22 @@
                                 Padding="0,24">
                         <FontIcon Glyph="&#xE8F1;"
                                   FontSize="24"
-                                  Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                   HorizontalAlignment="Center" />
                         <TextBlock Text="No context items attached"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    HorizontalAlignment="Center"
                                    TextAlignment="Center" />
                         <TextBlock Text="Add files or previous outputs."
-                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    HorizontalAlignment="Center"
                                    TextAlignment="Center" />
                     </StackPanel>
 
                     <!-- Context Items List (placeholder) -->
                     <ListView x:Name="ContextItemsList"
-                              Visibility="Collapsed">
+                              Visibility="Collapsed"
+                              AutomationProperties.Name="Context items">
                         <!-- Context items will be populated dynamically -->
                     </ListView>
                 </StackPanel>

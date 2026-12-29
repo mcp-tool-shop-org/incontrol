@@ -20,21 +20,16 @@
 
             <Button x:Name="BackButton"
                     Grid.Column="0"
-                    Padding="8"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    ToolTipService.ToolTip="Back"
-                    VerticalAlignment="Center"
-                    Margin="0,0,12,0">
-                <FontIcon Glyph="&#xE72B;" FontSize="16" />
+                    Style="{StaticResource PageBackButtonStyle}"
+                    VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE72B;" FontSize="{StaticResource IconSizeMD}" />
             </Button>
 
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Text="Policy &amp; Governance"
-                           Style="{StaticResource TitleTextBlockStyle}" />
+                           Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Text="Configure security policies and access controls"
-                           Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                           Style="{StaticResource PageSubtitleStyle}" />
             </StackPanel>
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -62,7 +57,7 @@
                 <!-- Network Policy Section -->
                 <StackPanel Spacing="8">
                     <TextBlock Text="Network Policy"
-                               Style="{StaticResource SubtitleTextBlockStyle}" />
+                               Style="{StaticResource SectionHeaderStyle}" />
 
                     <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             CornerRadius="8"
@@ -84,7 +79,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="2" x:Name="OfflineModeToggle" IsOn="False" />
+                                <ToggleSwitch Grid.Column="2" x:Name="OfflineModeToggle" IsOn="False" AutomationProperties.Name="Offline mode" />
                             </Grid>
 
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
@@ -135,7 +130,7 @@
                 <!-- Data Policy Section -->
                 <StackPanel Spacing="8">
                     <TextBlock Text="Data Policy"
-                               Style="{StaticResource SubtitleTextBlockStyle}" />
+                               Style="{StaticResource SectionHeaderStyle}" />
 
                     <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             CornerRadius="8"
@@ -157,7 +152,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ComboBox Grid.Column="2" x:Name="RetentionSelector" SelectedIndex="2" MinWidth="120">
+                                <ComboBox Grid.Column="2" x:Name="RetentionSelector" SelectedIndex="2" MinWidth="120" AutomationProperties.Name="Data retention">
                                     <ComboBoxItem Content="7 days" />
                                     <ComboBoxItem Content="30 days" />
                                     <ComboBoxItem Content="90 days" />
@@ -183,7 +178,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="2" x:Name="AllowExportToggle" IsOn="True" />
+                                <ToggleSwitch Grid.Column="2" x:Name="AllowExportToggle" IsOn="True" AutomationProperties.Name="Allow data export" />
                             </Grid>
 
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
@@ -203,7 +198,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="2" x:Name="TelemetryToggle" IsOn="False" />
+                                <ToggleSwitch Grid.Column="2" x:Name="TelemetryToggle" IsOn="False" AutomationProperties.Name="Usage telemetry" />
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -212,7 +207,7 @@
                 <!-- Access Controls Section -->
                 <StackPanel Spacing="8">
                     <TextBlock Text="Access Controls"
-                               Style="{StaticResource SubtitleTextBlockStyle}" />
+                               Style="{StaticResource SectionHeaderStyle}" />
 
                     <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             CornerRadius="8"
@@ -234,7 +229,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="2" x:Name="AllowExtensionsToggle" IsOn="True" />
+                                <ToggleSwitch Grid.Column="2" x:Name="AllowExtensionsToggle" IsOn="True" AutomationProperties.Name="Allow extension installation" />
                             </Grid>
 
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
@@ -254,7 +249,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="2" x:Name="AllowModelImportToggle" IsOn="True" />
+                                <ToggleSwitch Grid.Column="2" x:Name="AllowModelImportToggle" IsOn="True" AutomationProperties.Name="Allow model import" />
                             </Grid>
 
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
@@ -274,7 +269,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="2" x:Name="AllowCodeExecutionToggle" IsOn="False" />
+                                <ToggleSwitch Grid.Column="2" x:Name="AllowCodeExecutionToggle" IsOn="False" AutomationProperties.Name="Allow code execution" />
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -288,7 +283,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="Audit Log"
-                                   Style="{StaticResource SubtitleTextBlockStyle}"
+                                   Style="{StaticResource SectionHeaderStyle}"
                                    VerticalAlignment="Center" />
                         <Button Grid.Column="1" x:Name="ExportAuditLogButton" Content="Export" Visibility="Collapsed" />
                     </Grid>
@@ -311,7 +306,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}" />
                                     <TextBlock Grid.Column="2" Text="Just now"
                                                Style="{StaticResource CaptionTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </Grid>
                             </StackPanel>
                         </ScrollViewer>

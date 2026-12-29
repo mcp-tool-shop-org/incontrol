@@ -24,6 +24,7 @@ public sealed partial class ModelManagerPage : UserControl
     {
         this.InitializeComponent();
         SetupEventHandlers();
+        LoadingOverlay.ObscuredContent = PageContentHost;
         WatchSession();
         _ = InitializeOllamaAsync();
     }
@@ -122,7 +123,7 @@ public sealed partial class ModelManagerPage : UserControl
             var version = await _ollamaClient.GetVersionAsync();
             _isConnected = true;
 
-            OllamaStatusIndicator.Fill = new SolidColorBrush(Microsoft.UI.Colors.LimeGreen);
+            OllamaStatusIndicator.Fill = (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"];
             OllamaStatusText.Text = "Connected";
             OllamaVersionText.Text = version?.ToString() ?? "Unknown";
 
@@ -137,7 +138,7 @@ public sealed partial class ModelManagerPage : UserControl
 
     private void SetDisconnectedState()
     {
-        OllamaStatusIndicator.Fill = new SolidColorBrush(Microsoft.UI.Colors.Orange);
+        OllamaStatusIndicator.Fill = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
         OllamaStatusText.Text = "Not running";
         OllamaVersionText.Text = "--";
 

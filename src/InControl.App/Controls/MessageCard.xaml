@@ -77,17 +77,33 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Grid.Column="0"
                                Text="You"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               VerticalAlignment="Center" />
 
                     <TextBlock Grid.Column="1"
                                x:Name="UserTimestamp"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               VerticalAlignment="Center"
+                               Margin="8,0,0,0" />
+
+                    <Button Grid.Column="2"
+                            x:Name="UserActionsButton"
+                            Style="{StaticResource GhostButtonStyle}"
+                            MinWidth="24"
+                            MinHeight="24"
+                            Padding="4"
+                            Margin="4,0,0,0"
+                            ToolTipService.ToolTip="Message actions"
+                            AutomationProperties.Name="Your message actions">
+                        <FontIcon Glyph="&#xE712;" FontSize="12" />
+                    </Button>
                 </Grid>
 
                 <!-- Content -->
@@ -121,6 +137,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <!-- Model Icon -->
@@ -128,20 +145,36 @@
                               Glyph="&#xE950;"
                               FontSize="12"
                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                              Margin="0,0,6,0" />
+                              Margin="0,0,6,0"
+                              VerticalAlignment="Center" />
 
                     <!-- Model Name -->
                     <TextBlock Grid.Column="1"
                                x:Name="ModelName"
                                Text="Model output"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               VerticalAlignment="Center" />
 
                     <!-- Timestamp -->
                     <TextBlock Grid.Column="2"
                                x:Name="ModelTimestamp"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               VerticalAlignment="Center"
+                               Margin="8,0,0,0" />
+
+                    <Button Grid.Column="3"
+                            x:Name="AssistantActionsButton"
+                            Style="{StaticResource GhostButtonStyle}"
+                            MinWidth="24"
+                            MinHeight="24"
+                            Padding="4"
+                            Margin="4,0,0,0"
+                            ToolTipService.ToolTip="Response actions"
+                            AutomationProperties.Name="Assistant response actions">
+                        <FontIcon Glyph="&#xE712;" FontSize="12" />
+                    </Button>
                 </Grid>
 
                 <!-- Content: a reasoning model's thinking, then the answer -->
@@ -178,8 +211,11 @@
                             Visibility="Collapsed">
                     <TextBlock x:Name="TokenCountText"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <Button x:Name="SpeakButton"
+                            Style="{StaticResource GhostButtonStyle}"
+                            MinWidth="24"
+                            MinHeight="24"
                             Padding="4,2"
                             Background="Transparent"
                             BorderThickness="0"
@@ -223,7 +259,7 @@
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE946;"
                           FontSize="12"
-                          Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock x:Name="SystemContent"
                            Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"

@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using InControl.ViewModels.Sessions;
@@ -234,6 +235,8 @@ public sealed partial class SessionSidebar : UserControl
 
         SessionList.RightTapped += OnSessionRightTapped;
         PinnedList.RightTapped += OnSessionRightTapped;
+        SessionList.ContextRequested += OnSessionContextRequested;
+        PinnedList.ContextRequested += OnSessionContextRequested;
 
         InstructionsBox.TextChanged += OnInstructionsTextChanged;
         InstructionsBox.LostFocus += OnInstructionsLostFocus;
@@ -260,8 +263,10 @@ public sealed partial class SessionSidebar : UserControl
     {
         var inputBox = new TextBox
         {
+            Header = "Project name",
             PlaceholderText = "Project name"
         };
+        AutomationProperties.SetName(inputBox, "Project name");
 
         var dialog = new ContentDialog
         {
@@ -313,11 +318,13 @@ public sealed partial class SessionSidebar : UserControl
     {
         var inputBox = new TextBox
         {
+            Header = title,
             PlaceholderText = hint,
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             MinHeight = 72
         };
+        AutomationProperties.SetName(inputBox, title);
 
         var dialog = new ContentDialog
         {
@@ -420,6 +427,36 @@ public sealed partial class SessionSidebar : UserControl
         }
     }
 
+    private void OnSessionContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (sender is not ListView listView) return;
+
+        FrameworkElement? element = args.OriginalSource as FrameworkElement;
+        while (element != null && element.DataContext is not SessionItemViewModel)
+        {
+            element = element.Parent as FrameworkElement;
+        }
+
+        if (element?.DataContext is SessionItemViewModel session)
+        {
+            var menu = CreateContextMenu(session);
+            if (args.TryGetPosition(element, out var point))
+                menu.ShowAt(element, point);
+            else
+                menu.ShowAt(element);
+            args.Handled = true;
+            return;
+        }
+
+        if (listView.SelectedItem is SessionItemViewModel selected &&
+            listView.ContainerFromItem(selected) is FrameworkElement container)
+        {
+            var menu = CreateContextMenu(selected);
+            menu.ShowAt(container);
+            args.Handled = true;
+        }
+    }
+
     private void OnNewSessionClick(object sender, RoutedEventArgs e)
     {
         NewSessionRequested?.Invoke(this, EventArgs.Empty);
@@ -471,11 +508,13 @@ public sealed partial class SessionSidebar : UserControl
 
         var inputBox = new TextBox
         {
+            Header = "Session name",
             Text = session.Title,
             PlaceholderText = "Session name",
             SelectionStart = 0,
             SelectionLength = session.Title.Length
         };
+        AutomationProperties.SetName(inputBox, "Session name");
 
         var dialog = new ContentDialog
         {
@@ -543,11 +582,12 @@ public sealed partial class SessionSidebar : UserControl
     private void SetupKeyboardNavigation()
     {
         SessionList.KeyDown += OnSessionListKeyDown;
+        PinnedList.KeyDown += OnSessionListKeyDown;
     }
 
     private void OnSessionListKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (SessionList.SelectedItem is not SessionItemViewModel session)
+        if (sender is not ListView listView || listView.SelectedItem is not SessionItemViewModel session)
             return;
 
         switch (e.Key)

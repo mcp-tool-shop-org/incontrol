@@ -20,21 +20,16 @@
 
             <Button x:Name="BackButton"
                     Grid.Column="0"
-                    Padding="8"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    ToolTipService.ToolTip="Back"
-                    VerticalAlignment="Center"
-                    Margin="0,0,12,0">
-                <FontIcon Glyph="&#xE72B;" FontSize="16" />
+                    Style="{StaticResource PageBackButtonStyle}"
+                    VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE72B;" FontSize="{StaticResource IconSizeMD}" />
             </Button>
 
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Text="Help"
-                           Style="{StaticResource TitleTextBlockStyle}" />
+                           Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Text="Learn how to use InControl"
-                           Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                           Style="{StaticResource PageSubtitleStyle}" />
             </StackPanel>
 
             <AutoSuggestBox Grid.Column="2"
@@ -42,7 +37,8 @@
                             PlaceholderText="Search help..."
                             QueryIcon="Find"
                             Width="250"
-                            VerticalAlignment="Center" />
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Search help topics" />
         </Grid>
 
         <!-- Content -->
@@ -139,7 +135,7 @@
                     <!-- Getting Started Section -->
                     <StackPanel x:Name="GettingStartedSection" Spacing="16">
                         <TextBlock Text="Getting Started"
-                                   Style="{StaticResource TitleTextBlockStyle}" />
+                                   Style="{StaticResource SectionHeaderStyle}" />
 
                         <TextBlock Text="Welcome to InControl! This guide will help you get up and running with local AI inference."
                                    Style="{StaticResource BodyTextBlockStyle}"
@@ -156,7 +152,7 @@
                                             Background="{ThemeResource AccentFillColorDefaultBrush}">
                                         <TextBlock Text="1"
                                                    FontWeight="SemiBold"
-                                                   Foreground="White"
+                                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
                                                    HorizontalAlignment="Center"
                                                    VerticalAlignment="Center" />
                                     </Border>
@@ -188,7 +184,7 @@
                                             Background="{ThemeResource AccentFillColorDefaultBrush}">
                                         <TextBlock Text="2"
                                                    FontWeight="SemiBold"
-                                                   Foreground="White"
+                                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
                                                    HorizontalAlignment="Center"
                                                    VerticalAlignment="Center" />
                                     </Border>
@@ -214,7 +210,7 @@
                                             Background="{ThemeResource AccentFillColorDefaultBrush}">
                                         <TextBlock Text="3"
                                                    FontWeight="SemiBold"
-                                                   Foreground="White"
+                                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
                                                    HorizontalAlignment="Center"
                                                    VerticalAlignment="Center" />
                                     </Border>
@@ -258,7 +254,7 @@
                     <!-- Models Section (hidden by default) -->
                     <StackPanel x:Name="ModelsSection" Visibility="Collapsed" Spacing="16">
                         <TextBlock Text="Models &amp; GPU"
-                                   Style="{StaticResource TitleTextBlockStyle}" />
+                                   Style="{StaticResource SectionHeaderStyle}" />
 
                         <TextBlock Text="Understanding models and GPU requirements"
                                    Style="{StaticResource BodyTextBlockStyle}"
@@ -332,7 +328,7 @@
                     <!-- Keyboard Shortcuts Section (hidden by default) -->
                     <StackPanel x:Name="ShortcutsSection" Visibility="Collapsed" Spacing="16">
                         <TextBlock Text="Keyboard Shortcuts"
-                                   Style="{StaticResource TitleTextBlockStyle}" />
+                                   Style="{StaticResource SectionHeaderStyle}" />
 
                         <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                 CornerRadius="8"
@@ -410,7 +406,7 @@
                     <!-- Troubleshooting Section (hidden by default) -->
                     <StackPanel x:Name="TroubleshootingSection" Visibility="Collapsed" Spacing="16">
                         <TextBlock Text="Troubleshooting Assistant"
-                                   Style="{StaticResource TitleTextBlockStyle}" />
+                                   Style="{StaticResource SectionHeaderStyle}" />
 
                         <!-- Run Diagnostics Card -->
                         <Border Background="{ThemeResource AccentFillColorDefaultBrush}"
@@ -424,10 +420,9 @@
                                 <StackPanel Spacing="4">
                                     <TextBlock Text="Quick Diagnosis"
                                                Style="{StaticResource SubtitleTextBlockStyle}"
-                                               Foreground="White" />
+                                               Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                                     <TextBlock Text="Check Ollama connection, system resources, and storage."
-                                               Foreground="White"
-                                               Opacity="0.9"
+                                               Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
                                                TextWrapping="Wrap" />
                                 </StackPanel>
                                 <Button Grid.Column="1"

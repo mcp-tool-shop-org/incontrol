@@ -4,11 +4,14 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <Grid Height="28"
+    <Grid x:Name="StatusStripRoot"
+          MinHeight="32"
+          Height="32"
           Background="{ThemeResource LayerFillColorDefaultBrush}"
           BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
           BorderThickness="0,1,0,0"
-          Padding="12,0">
+          Padding="12,0"
+          AutomationProperties.LiveSetting="Polite">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
@@ -17,15 +20,14 @@
         <!-- Left Side Status Items -->
         <StackPanel Grid.Column="0"
                     Orientation="Horizontal"
-                    Spacing="16"
+                    Spacing="12"
                     VerticalAlignment="Center">
 
             <!-- Model Status -->
             <Button x:Name="ModelStatusButton"
-                    Padding="4,2"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    ToolTipService.ToolTip="Click to open Model Manager">
+                    Style="{StaticResource StatusStripButtonStyle}"
+                    ToolTipService.ToolTip="Click to open Model Manager"
+                    AutomationProperties.Name="Model status: No model">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon x:Name="ModelIcon"
                               Glyph="&#xE8F1;"
@@ -44,10 +46,9 @@
 
             <!-- Device Status -->
             <Button x:Name="DeviceStatusButton"
-                    Padding="4,2"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    ToolTipService.ToolTip="Click to view GPU details">
+                    Style="{StaticResource StatusStripButtonStyle}"
+                    ToolTipService.ToolTip="Click to view GPU details"
+                    AutomationProperties.Name="Device status: GPU">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon x:Name="DeviceIcon"
                               Glyph="&#xE950;"
@@ -66,10 +67,9 @@
 
             <!-- Connectivity Status -->
             <Button x:Name="ConnectivityButton"
-                    Padding="4,2"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    ToolTipService.ToolTip="Click to manage connectivity">
+                    Style="{StaticResource StatusStripButtonStyle}"
+                    ToolTipService.ToolTip="Click to manage connectivity"
+                    AutomationProperties.Name="Connectivity status: Online">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon x:Name="ConnectivityIcon"
                               Glyph="&#xE701;"
@@ -84,11 +84,10 @@
 
             <!-- Policy Lock (shown when policy is active) -->
             <Button x:Name="PolicyButton"
-                    Padding="4,2"
-                    Background="Transparent"
-                    BorderThickness="0"
+                    Style="{StaticResource StatusStripButtonStyle}"
                     Visibility="Collapsed"
-                    ToolTipService.ToolTip="Policy is active">
+                    ToolTipService.ToolTip="Policy is active"
+                    AutomationProperties.Name="Policy status: Active">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE72E;"
                               FontSize="12"
@@ -103,22 +102,21 @@
         <!-- Right Side Status Items -->
         <StackPanel Grid.Column="1"
                     Orientation="Horizontal"
-                    Spacing="16"
+                    Spacing="12"
                     VerticalAlignment="Center">
 
             <!-- Assistant Status -->
             <Button x:Name="AssistantButton"
-                    Padding="4,2"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    ToolTipService.ToolTip="Assistant status">
+                    Style="{StaticResource StatusStripButtonStyle}"
+                    ToolTipService.ToolTip="Assistant status"
+                    AutomationProperties.Name="Assistant: On">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <Ellipse x:Name="AssistantIndicator"
                              Width="6" Height="6"
                              Fill="{ThemeResource SystemFillColorSuccessBrush}"
                              VerticalAlignment="Center" />
                     <TextBlock x:Name="AssistantText"
-                               Text="Assistant"
+                               Text="Assistant: On"
                                Style="{StaticResource CaptionTextBlockStyle}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
@@ -130,11 +128,10 @@
 
             <!-- Memory Usage (optional) -->
             <Button x:Name="MemoryButton"
-                    Padding="4,2"
-                    Background="Transparent"
-                    BorderThickness="0"
+                    Style="{StaticResource StatusStripButtonStyle}"
                     Visibility="Collapsed"
-                    ToolTipService.ToolTip="Memory usage">
+                    ToolTipService.ToolTip="Memory usage"
+                    AutomationProperties.Name="Memory usage">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xEBFC;"
                               FontSize="12"

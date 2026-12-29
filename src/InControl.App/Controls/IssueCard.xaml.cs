@@ -111,7 +111,10 @@ public sealed partial class IssueCard : UserControl
         if (Application.Current.Resources.TryGetValue(resourceKey, out var brush) && brush is Brush b)
             return b;
 
-        return new SolidColorBrush(Microsoft.UI.Colors.Orange);
+        if (Application.Current.Resources.TryGetValue("SystemFillColorCautionBrush", out var fallback) && fallback is Brush fallbackBrush)
+            return fallbackBrush;
+
+        return (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
     }
 
     private void OnDismissClick(object sender, RoutedEventArgs e)

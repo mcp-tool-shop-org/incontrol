@@ -1,7 +1,10 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using InControl.App.Services;
 
 namespace InControl.App.Controls;
 
@@ -12,6 +15,8 @@ namespace InControl.App.Controls;
 public sealed partial class OperationFeedback : UserControl
 {
     private DispatcherTimer? _autoDismissTimer;
+    private bool _forcedDismissButton;
+    private bool _savedShowDismissButton;
 
     public OperationFeedback()
     {
@@ -126,10 +131,40 @@ public sealed partial class OperationFeedback : UserControl
         MessageText.Text = message;
         ApplyTypeStyle(type);
 
+        var isPersistent = type is FeedbackType.Error or FeedbackType.Warning;
+        if (isPersistent)
+        {
+            if (!_forcedDismissButton)
+            {
+                _savedShowDismissButton = ShowDismissButton;
+                _forcedDismissButton = true;
+            }
+            ShowDismissButton = true;
+        }
+        else if (_forcedDismissButton)
+        {
+            _forcedDismissButton = false;
+            ShowDismissButton = _savedShowDismissButton;
+        }
+        DismissButton.Visibility = (isPersistent || ShowDismissButton)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
         FeedbackBorder.Visibility = Visibility.Visible;
         AnimateIn();
 
-        if (AutoDismissDelay > 0)
+        var liveSetting = type == FeedbackType.Error
+            ? AutomationLiveSetting.Assertive
+            : AutomationLiveSetting.Polite;
+        AutomationProperties.SetLiveSetting(FeedbackBorder, liveSetting);
+        WinUiAccessibilityAnnouncer.Resolve().Announce(
+            FeedbackBorder,
+            message,
+            liveSetting: liveSetting,
+            assertive: type == FeedbackType.Error,
+            activityId: "InControl.Feedback");
+
+        if (!isPersistent && AutoDismissDelay > 0)
         {
             StartAutoDismissTimer();
         }
@@ -228,7 +263,11 @@ public sealed partial class OperationFeedback : UserControl
         {
             return brush;
         }
-        return new SolidColorBrush(Microsoft.UI.Colors.Gray);
+        if (Application.Current.Resources.TryGetValue("SystemFillColorNeutralBrush", out var fallback) && fallback is Brush fallbackBrush)
+        {
+            return fallbackBrush;
+        }
+        return (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
     }
 
     #endregion

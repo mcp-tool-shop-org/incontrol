@@ -1,6 +1,10 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
+using InControl.App.Services;
 
 namespace InControl.App.Controls;
 
@@ -9,6 +13,10 @@ namespace InControl.App.Controls;
 /// </summary>
 public sealed partial class LoadingOverlay : UserControl
 {
+    private Control? _previousFocus;
+    private bool _obscuredDisabled;
+    private bool _previousObscuredEnabled = true;
+
     public LoadingOverlay()
     {
         this.InitializeComponent();
@@ -64,6 +72,22 @@ public sealed partial class LoadingOverlay : UserControl
             typeof(LoadingOverlay),
             new PropertyMetadata(false, OnIsLoadingChanged));
 
+    /// <summary>
+    /// Optional control whose interaction is disabled while the loading overlay is visible.
+    /// </summary>
+    public Control? ObscuredContent
+    {
+        get => (Control?)GetValue(ObscuredContentProperty);
+        set => SetValue(ObscuredContentProperty, value);
+    }
+
+    public static readonly DependencyProperty ObscuredContentProperty =
+        DependencyProperty.Register(
+            nameof(ObscuredContent),
+            typeof(Control),
+            typeof(LoadingOverlay),
+            new PropertyMetadata(null));
+
     #endregion
 
     #region Public Methods
@@ -73,9 +97,34 @@ public sealed partial class LoadingOverlay : UserControl
     /// </summary>
     public void Show(string message = "Loading...", string? secondaryText = null)
     {
+        var wasLoading = IsLoading;
         Message = message;
         SecondaryText = secondaryText ?? string.Empty;
         IsLoading = true;
+
+        if (!wasLoading)
+        {
+            if (XamlRoot != null)
+            {
+                _previousFocus = FocusManager.GetFocusedElement(XamlRoot) as Control;
+            }
+
+            if (ObscuredContent is Control target)
+            {
+                _previousObscuredEnabled = target.IsEnabled;
+                target.IsEnabled = false;
+                _obscuredDisabled = true;
+            }
+        }
+
+        var announcement = string.IsNullOrWhiteSpace(secondaryText)
+            ? message
+            : $"{message} {secondaryText}";
+        WinUiAccessibilityAnnouncer.Resolve().Announce(
+            OverlayGrid,
+            announcement,
+            liveSetting: AutomationLiveSetting.Polite,
+            activityId: "InControl.Loading");
     }
 
     /// <summary>
@@ -84,6 +133,19 @@ public sealed partial class LoadingOverlay : UserControl
     public void Hide()
     {
         IsLoading = false;
+
+        if (_obscuredDisabled && ObscuredContent is Control target)
+        {
+            target.IsEnabled = _previousObscuredEnabled;
+            _obscuredDisabled = false;
+        }
+
+        var previous = _previousFocus;
+        _previousFocus = null;
+        if (previous != null && previous.IsLoaded && previous.IsEnabled)
+        {
+            previous.Focus(FocusState.Programmatic);
+        }
     }
 
     #endregion
