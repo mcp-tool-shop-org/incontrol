@@ -115,7 +115,25 @@ public static class SafeZipExtractor
         {
             ct.ThrowIfCancellationRequested();
 
-            var targetPath = ResolveAndValidateEntryPath(entry.FullName, destRoot, destRootWithSep, comparison);
+            var normalizedEntry = NormalizeAndValidateRelativeEntryPath(entry.FullName);
+            var targetPath = Path.GetFullPath(Path.Combine(destRoot, normalizedEntry));
+
+            if (string.Equals(targetPath, destRoot, comparison))
+            {
+                if (IsDirectoryEntry(entry))
+                {
+                    continue;
+                }
+
+                throw new InvalidDataException(
+                    $"Archive entry '{entry.FullName}' resolves to the destination root.");
+            }
+
+            if (!targetPath.StartsWith(destRootWithSep, comparison))
+            {
+                throw new InvalidDataException(
+                    $"Archive entry '{entry.FullName}' escapes the destination directory.");
+            }
 
             if (IsDirectoryEntry(entry))
             {
@@ -254,11 +272,7 @@ public static class SafeZipExtractor
         string.IsNullOrEmpty(entry.Name)
         && (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'));
 
-    private static string ResolveAndValidateEntryPath(
-        string entryFullName,
-        string destRoot,
-        string destRootWithSep,
-        StringComparison comparison)
+    private static string NormalizeAndValidateRelativeEntryPath(string entryFullName)
     {
         if (string.IsNullOrWhiteSpace(entryFullName))
         {
@@ -281,17 +295,7 @@ public static class SafeZipExtractor
             throw new InvalidDataException($"Archive entry '{entryFullName}' uses a rooted path outside the destination.");
         }
 
-        var combined = Path.GetFullPath(Path.Combine(destRoot, normalizedEntry));
-        var isAllowed = combined.StartsWith(destRootWithSep, comparison)
-            || string.Equals(combined, destRoot, comparison);
-
-        if (!isAllowed)
-        {
-            throw new InvalidDataException(
-                $"Archive entry '{entryFullName}' escapes the destination directory.");
-        }
-
-        return combined;
+        return normalizedEntry;
     }
 
     private static string EnsureTrailingSeparator(string path) =>
