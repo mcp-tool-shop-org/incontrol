@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using InControl.Core.Plugins;
 using Xunit;
@@ -170,9 +171,9 @@ public class PluginPackageTests : IDisposable
     }
 
     [Fact]
-    public async Task OpenAsync_WithSignature_DetectsSignature()
+    public async Task OpenAsync_WithUnsignedSignatureFile_ReturnsHasSignatureFalse()
     {
-        var packagePath = Path.Combine(_testDir, "signed.icplugin");
+        var packagePath = Path.Combine(_testDir, "fake-signed.icplugin");
         using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Create))
         {
             AddManifestAndLicense(archive, "signed-plugin", "1.0.0");
@@ -185,7 +186,81 @@ public class PluginPackageTests : IDisposable
         var result = await PluginPackage.OpenAsync(packagePath);
 
         Assert.True(result.Success);
+        Assert.False(result.Package!.HasSignature);
+    }
+
+    [Fact]
+    public async Task OpenAsync_WithValidEcdsaSignatureAndTrustedKey_ReturnsHasSignatureTrue()
+    {
+        var packagePath = await CreateTestPackageAsync("ecdsa-signed", "1.0.0");
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        await PluginPackage.SignPackageAsync(packagePath, key);
+        var publicKeyPem = key.ExportSubjectPublicKeyInfoPem();
+
+        var trustedResult = await PluginPackage.OpenAsync(packagePath, [publicKeyPem]);
+        Assert.True(trustedResult.Success);
+        Assert.True(trustedResult.Package!.HasSignature);
+
+        // Without trusted keys, HasSignature must be false.
+        var noKeyResult = await PluginPackage.OpenAsync(packagePath);
+        Assert.True(noKeyResult.Success);
+        Assert.False(noKeyResult.Package!.HasSignature);
+
+        // With an untrusted key, HasSignature must be false.
+        using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var untrustedResult = await PluginPackage.OpenAsync(packagePath, [otherKey.ExportSubjectPublicKeyInfoPem()]);
+        Assert.True(untrustedResult.Success);
+        Assert.False(untrustedResult.Package!.HasSignature);
+
+        // Tampering with an archive entry after signing invalidates the signature.
+        using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Update))
+        {
+            var tampered = archive.CreateEntry("README.md");
+            using var writer = new StreamWriter(tampered.Open());
+            await writer.WriteAsync("tampered content");
+        }
+
+        var tamperedResult = await PluginPackage.OpenAsync(packagePath, [publicKeyPem]);
+        Assert.True(tamperedResult.Success);
+        Assert.False(tamperedResult.Package!.HasSignature);
+    }
+
+    [Fact]
+    public async Task OpenAsync_WithValidRsaSignatureAndTrustedKey_ReturnsHasSignatureTrue()
+    {
+        var packagePath = await CreateTestPackageAsync("rsa-signed", "1.0.0");
+        using var rsa = RSA.Create(2048);
+        await PluginPackage.SignPackageAsync(packagePath, rsa);
+
+        var result = await PluginPackage.OpenAsync(packagePath, [rsa.ExportSubjectPublicKeyInfoPem()]);
+
+        Assert.True(result.Success);
         Assert.True(result.Package!.HasSignature);
+    }
+
+    [Fact]
+    public async Task OpenAsync_OversizedManifest_FailsBoundedRead()
+    {
+        var packagePath = Path.Combine(_testDir, "huge-manifest.icplugin");
+        using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Create))
+        {
+            var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
+            using (var writer = new StreamWriter(manifestEntry.Open()))
+            {
+                await writer.WriteAsync("{\"id\":\"big\",\"padding\":\"");
+                await writer.WriteAsync(new string('a', (int)PluginPackage.MaxManifestBytes + 4096));
+                await writer.WriteAsync("\"}");
+            }
+
+            var licenseEntry = archive.CreateEntry("LICENSE");
+            using var licenseWriter = new StreamWriter(licenseEntry.Open());
+            await licenseWriter.WriteAsync("MIT");
+        }
+
+        var result = await PluginPackage.OpenAsync(packagePath);
+
+        Assert.False(result.Success);
+        Assert.Contains("uncompressed size", result.Error, StringComparison.OrdinalIgnoreCase);
     }
 
     #endregion
@@ -322,6 +397,144 @@ public class PluginPackageTests : IDisposable
         Assert.True(result.Success);
         Assert.False(result.WasAlreadyInstalled);
         Assert.Equal("2.0.0", result.Version);
+    }
+
+    [Fact]
+    public async Task ExtractToAsync_WhenPackageModifiedAfterOpen_FailsAndPreservesExistingInstall()
+    {
+        // Install v1.0.0 first.
+        var v1Path = await CreateTestPackageAsync("toctou-test", "1.0.0");
+        var v1Open = await PluginPackage.OpenAsync(v1Path);
+        var v1Install = await v1Open.Package!.ExtractToAsync(_pluginsDir);
+        Assert.True(v1Install.Success);
+
+        // Open v2.0.0, then tamper with the archive file before extracting.
+        var v2Path = await CreateTestPackageAsync("toctou-test", "2.0.0");
+        var v2Open = await PluginPackage.OpenAsync(v2Path);
+        Assert.True(v2Open.Success);
+
+        using (var archive = ZipFile.Open(v2Path, ZipArchiveMode.Update))
+        {
+            var extra = archive.CreateEntry("injected.txt");
+            using var writer = new StreamWriter(extra.Open());
+            await writer.WriteAsync("surprise");
+        }
+
+        var upgradeResult = await v2Open.Package!.ExtractToAsync(_pluginsDir);
+
+        Assert.False(upgradeResult.Success);
+        Assert.Contains("integrity", upgradeResult.Error, StringComparison.OrdinalIgnoreCase);
+
+        // Existing v1.0.0 installation must remain untouched.
+        var installedManifest = await File.ReadAllTextAsync(Path.Combine(v1Install.InstallPath!, "manifest.json"));
+        Assert.Contains("\"1.0.0\"", installedManifest);
+    }
+
+    [Fact]
+    public async Task ExtractToAsync_ZipSlipEntry_FailsAndPreservesExistingInstall()
+    {
+        var v1Path = await CreateTestPackageAsync("slip-test", "1.0.0");
+        var v1Open = await PluginPackage.OpenAsync(v1Path);
+        var v1Install = await v1Open.Package!.ExtractToAsync(_pluginsDir);
+        Assert.True(v1Install.Success);
+
+        var maliciousPath = Path.Combine(_testDir, "slip-test-2.0.0.icplugin");
+        using (var archive = ZipFile.Open(maliciousPath, ZipArchiveMode.Create))
+        {
+            AddManifestAndLicense(archive, "slip-test", "2.0.0");
+            var evil = archive.CreateEntry("../escaped.txt");
+            using var writer = new StreamWriter(evil.Open());
+            await writer.WriteAsync("escaped");
+        }
+
+        var openResult = await PluginPackage.OpenAsync(maliciousPath);
+        Assert.True(openResult.Success);
+
+        var extractResult = await openResult.Package!.ExtractToAsync(_pluginsDir);
+
+        Assert.False(extractResult.Success);
+        Assert.False(File.Exists(Path.Combine(_pluginsDir, "escaped.txt")));
+        var installedManifest = await File.ReadAllTextAsync(Path.Combine(v1Install.InstallPath!, "manifest.json"));
+        Assert.Contains("\"1.0.0\"", installedManifest);
+    }
+
+    [Fact]
+    public async Task SignPackageAsync_WithRsaAndResign_VerifiesWithTrustedKeyAndSkipsBlankKeys()
+    {
+        var packagePath = await CreateTestPackageAsync("rsa-signed", "1.0.0");
+        using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Update))
+        {
+            archive.CreateEntry("assets/");
+        }
+
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        var publicPem = rsa.ExportSubjectPublicKeyInfoPem();
+
+        // Sign twice to exercise replacing an existing SIGNATURE entry.
+        await PluginPackage.SignPackageAsync(packagePath, rsa);
+        await PluginPackage.SignPackageAsync(packagePath, rsa);
+
+        var verified = await PluginPackage.OpenAsync(packagePath, ["   ", "not-a-valid-pem", publicPem]);
+        Assert.True(verified.Success);
+        Assert.True(verified.Package!.HasSignature);
+
+        var emptyKeys = await PluginPackage.OpenAsync(packagePath, []);
+        Assert.True(emptyKeys.Success);
+        Assert.False(emptyKeys.Package!.HasSignature);
+    }
+
+    [Theory]
+    [InlineData("not valid json")]
+    [InlineData("{\"version\":2,\"algorithm\":\"ECDSA-SHA256\",\"signature\":\"AAAA\"}")]
+    [InlineData("{\"version\":1,\"algorithm\":\"ECDSA-SHA256\",\"signature\":\"not!!base64\"}")]
+    [InlineData("{\"version\":1,\"algorithm\":\"UNKNOWN-ALG\",\"signature\":\"AAAA\"}")]
+    public async Task OpenAsync_MalformedOrUnsupportedSignatureEnvelope_ReportsUnsigned(string signaturePayload)
+    {
+        var packagePath = await CreateTestPackageAsync("bad-sig", "1.0.0");
+        using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Update))
+        {
+            var sig = archive.CreateEntry("SIGNATURE");
+            using var writer = new StreamWriter(sig.Open());
+            await writer.WriteAsync(signaturePayload);
+        }
+
+        using var ecdsa = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var result = await PluginPackage.OpenAsync(packagePath, [ecdsa.ExportSubjectPublicKeyInfoPem()]);
+
+        Assert.True(result.Success);
+        Assert.False(result.Package!.HasSignature);
+    }
+
+    [Fact]
+    public async Task OpenAsync_OversizedSignatureEntry_ReportsUnsigned()
+    {
+        var packagePath = await CreateTestPackageAsync("huge-sig", "1.0.0");
+        using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Update))
+        {
+            var sig = archive.CreateEntry("SIGNATURE");
+            using var writer = new StreamWriter(sig.Open());
+            await writer.WriteAsync(new string('A', (int)PluginPackage.MaxSignatureBytes + 256));
+        }
+
+        using var ecdsa = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var result = await PluginPackage.OpenAsync(packagePath, [ecdsa.ExportSubjectPublicKeyInfoPem()]);
+
+        Assert.True(result.Success);
+        Assert.False(result.Package!.HasSignature);
+    }
+
+    [Fact]
+    public async Task ExtractToAsync_WhenPackageDeletedAfterOpen_FailsGracefully()
+    {
+        var packagePath = await CreateTestPackageAsync("deleted-after-open", "1.0.0");
+        var openResult = await PluginPackage.OpenAsync(packagePath);
+        Assert.True(openResult.Success);
+
+        File.Delete(packagePath);
+
+        var extractResult = await openResult.Package!.ExtractToAsync(_pluginsDir);
+        Assert.False(extractResult.Success);
+        Assert.Contains("not found", extractResult.Error, StringComparison.OrdinalIgnoreCase);
     }
 
     #endregion

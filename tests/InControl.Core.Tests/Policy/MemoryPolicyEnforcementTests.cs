@@ -494,6 +494,45 @@ public class MemoryPolicyEnforcementTests
         Assert.Equal(2, stats.ByScope[MemoryScope.User]);
         Assert.Contains("pii", stats.ExcludedCategories);
         Assert.True(stats.AutoFormationEnabled);
+        Assert.False(stats.EncryptionEnabled);
+    }
+
+    private sealed class StubActiveProtector : InControl.Core.Storage.IDataProtector
+    {
+        public bool IsEncryptionActive => true;
+        public byte[] Protect(ReadOnlySpan<byte> plaintext) => plaintext.ToArray();
+        public byte[] Unprotect(ReadOnlySpan<byte> ciphertext) => ciphertext.ToArray();
+    }
+
+    [Fact]
+    public void GetStatistics_EncryptionEnabled_RequiresBothPolicyAndActiveProtector()
+    {
+        var store = new AssistantMemoryStore();
+        var consent = new MemoryConsentManager(store);
+
+        // Policy EncryptAtRest=true + NoOpDataProtector => false
+        var engineEnabled = new PolicyEngine();
+        engineEnabled.SetPolicy(PolicySource.User, new PolicyDocument
+        {
+            Version = "1.0",
+            Memory = new MemoryPolicyRules { EncryptAtRest = true }
+        });
+        var withNoOp = consent.WithPolicyEnforcement(store, engineEnabled);
+        Assert.False(withNoOp.GetStatistics().EncryptionEnabled);
+
+        // Policy EncryptAtRest=true + active protector => true
+        var withActive = consent.WithPolicyEnforcement(store, engineEnabled, new StubActiveProtector());
+        Assert.True(withActive.GetStatistics().EncryptionEnabled);
+
+        // Policy EncryptAtRest=false + active protector => false
+        var engineDisabled = new PolicyEngine();
+        engineDisabled.SetPolicy(PolicySource.User, new PolicyDocument
+        {
+            Version = "1.0",
+            Memory = new MemoryPolicyRules { EncryptAtRest = false }
+        });
+        var disabledPolicy = consent.WithPolicyEnforcement(store, engineDisabled, new StubActiveProtector());
+        Assert.False(disabledPolicy.GetStatistics().EncryptionEnabled);
     }
 
     #endregion

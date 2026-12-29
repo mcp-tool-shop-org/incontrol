@@ -353,4 +353,22 @@ public class FileStoreTests : IDisposable
         result.IsFailure.Should().BeTrue();
         result.Error!.Code.Should().Be(ErrorCode.InvalidArgument);
     }
+
+    [Fact]
+    public async Task WriteTextAsync_StreamsUtf8BomAndLargeUnicodeContentAccurately()
+    {
+        // Empty text still emits exact UTF-8 BOM.
+        (await _store.WriteTextAsync("empty.txt", string.Empty)).IsSuccess.Should().BeTrue();
+        var emptyBytes = await File.ReadAllBytesAsync(_store.GetFullPath("empty.txt"));
+        emptyBytes.Should().Equal(0xEF, 0xBB, 0xBF);
+
+        // Multi-chunk (>64 KB) text with multi-byte Unicode / surrogate pairs round-trips identically with BOM.
+        var segment = "Hello 世界 🚀 — streaming UTF-8 test!\n";
+        var large = string.Concat(Enumerable.Repeat(segment, 3000));
+        (await _store.WriteTextAsync("large.txt", large)).IsSuccess.Should().BeTrue();
+
+        var rawBytes = await File.ReadAllBytesAsync(_store.GetFullPath("large.txt"));
+        rawBytes[..3].Should().Equal(0xEF, 0xBB, 0xBF);
+        (await _store.ReadTextAsync("large.txt")).Value.Should().Be(large);
+    }
 }

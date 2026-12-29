@@ -1,4 +1,5 @@
 using InControl.Core.Assistant;
+using InControl.Core.Storage;
 
 namespace InControl.Core.Policy;
 
@@ -11,6 +12,7 @@ public sealed class PolicyGovernedMemoryManager
     private readonly MemoryConsentManager _consentManager;
     private readonly AssistantMemoryStore _store;
     private readonly PolicyEngine _policyEngine;
+    private readonly IDataProtector _protector;
     private readonly object _lock = new();
     private DateTimeOffset _lastRetentionCheck = DateTimeOffset.MinValue;
 
@@ -27,11 +29,13 @@ public sealed class PolicyGovernedMemoryManager
     public PolicyGovernedMemoryManager(
         MemoryConsentManager consentManager,
         AssistantMemoryStore store,
-        PolicyEngine policyEngine)
+        PolicyEngine policyEngine,
+        IDataProtector? protector = null)
     {
         _consentManager = consentManager ?? throw new ArgumentNullException(nameof(consentManager));
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _policyEngine = policyEngine ?? throw new ArgumentNullException(nameof(policyEngine));
+        _protector = protector ?? NoOpDataProtector.Instance;
     }
 
     /// <summary>
@@ -322,7 +326,7 @@ public sealed class PolicyGovernedMemoryManager
             ByScope: memories.GroupBy(m => m.Scope).ToDictionary(g => g.Key, g => g.Count()),
             BySource: memories.GroupBy(m => m.Source).ToDictionary(g => g.Key, g => g.Count()),
             ExcludedCategories: policy.ExcludeCategories.ToList(),
-            EncryptionEnabled: policy.EncryptAtRest,
+            EncryptionEnabled: policy.EncryptAtRest && _protector.IsEncryptionActive,
             AutoFormationEnabled: policy.AutoFormation,
             ExportAllowed: policy.AllowExport,
             ImportAllowed: policy.AllowImport);
@@ -488,8 +492,9 @@ public static class MemoryPolicyExtensions
     public static PolicyGovernedMemoryManager WithPolicyEnforcement(
         this MemoryConsentManager consentManager,
         AssistantMemoryStore store,
-        PolicyEngine policyEngine)
+        PolicyEngine policyEngine,
+        IDataProtector? protector = null)
     {
-        return new PolicyGovernedMemoryManager(consentManager, store, policyEngine);
+        return new PolicyGovernedMemoryManager(consentManager, store, policyEngine, protector);
     }
 }

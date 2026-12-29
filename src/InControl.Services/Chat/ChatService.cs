@@ -252,37 +252,45 @@ public sealed class ChatService : IChatService
         var model = conversation.Model
             ?? throw new InvalidOperationException("No model selected for this conversation");
 
-        // Keep the prompt only after the model is known, and write it before the stream.
-        // A missing model must not leave an unanswered line in the open session.
+        // Keep the prompt only after the model is known, and start persisting it asynchronously
+        // so model streaming does not block waiting for disk flush. All saves/deletes stay
+        // serialized through _writeGate and the in-flight prompt save is awaited before exit.
         var userMessage = Message.User(message, options?.Images);
         conversation = conversation.WithMessage(userMessage);
         _conversations[conversationId] = conversation;
-        await SaveQuietly(conversation, ct);
+        var promptSaveTask = SaveQuietly(conversation, ct);
+        var promptSaveAwaited = false;
 
-        // Build the chat request from this session's transcript, plus a few recalled notes.
-        var request = await WithRecallAsync(conversation, ChatRequest.FromConversation(conversation), ct);
-        request = request with
-        {
-            OnThinking = options?.OnThinking,
-            OnActivity = options?.OnActivity,
-            Tools = options?.Tools
-        };
-
-        _logger.LogDebug("Sending message to {Model}, conversation {Id}", model, conversationId);
-
-        // Track active generation for cancellation
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        lock (_generationGate) _activeGenerations[conversationId] = cts;
-
-        var responseContent = new System.Text.StringBuilder();
-
+        CancellationTokenSource? cts = null;
         try
         {
+            // Build the chat request from this session's transcript, plus a few recalled notes.
+            var request = await WithRecallAsync(conversation, ChatRequest.FromConversation(conversation), ct);
+            request = request with
+            {
+                OnThinking = options?.OnThinking,
+                OnActivity = options?.OnActivity,
+                Tools = options?.Tools
+            };
+
+            _logger.LogDebug("Sending message to {Model}, conversation {Id}", model, conversationId);
+
+            // Track active generation for cancellation
+            cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            lock (_generationGate) _activeGenerations[conversationId] = cts;
+
+            var responseContent = new System.Text.StringBuilder();
+
             await foreach (var token in _inferenceClient.StreamChatAsync(request, cts.Token))
             {
                 responseContent.Append(token);
                 yield return token;
             }
+
+            // Ensure the pre-inference prompt save has settled before persisting the final reply
+            // so an older snapshot can never overwrite the finished assistant message.
+            await AwaitPromptSaveAsync(promptSaveTask, ct);
+            promptSaveAwaited = true;
 
             // A delete during the reply wins. Do not write the session back.
             // SaveQuietly checks again under the write gate, so a delete during the save wins too.
@@ -297,8 +305,28 @@ public sealed class ChatService : IChatService
         }
         finally
         {
-            lock (_generationGate) _activeGenerations.Remove(conversationId);
-            cts.Dispose();
+            if (cts is not null)
+            {
+                lock (_generationGate) _activeGenerations.Remove(conversationId);
+                cts.Dispose();
+            }
+
+            if (!promptSaveAwaited)
+            {
+                await AwaitPromptSaveAsync(promptSaveTask, ct);
+            }
+        }
+    }
+
+    private static async Task AwaitPromptSaveAsync(Task<bool> promptSaveTask, CancellationToken ct)
+    {
+        try
+        {
+            await promptSaveTask;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Caller cancelled the send; do not mask the original cancellation or error.
         }
     }
 

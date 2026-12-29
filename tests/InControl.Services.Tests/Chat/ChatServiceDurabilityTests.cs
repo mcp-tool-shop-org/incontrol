@@ -323,4 +323,98 @@ public class ChatServiceDurabilityTests
 
         (await chat.DuplicateConversationAsync(Guid.NewGuid())).Should().BeNull();
     }
+
+    [Fact]
+    public async Task Send_StartsStreamingWithoutWaitingForPreInferencePromptSave()
+    {
+        var storage = new ScriptedStorage();
+        var fake = new FakeInferenceClient().SetTokenDelay(TimeSpan.Zero);
+        fake.QueueResponse("Hello fast!");
+        var chat = NewChat(storage, fake);
+        var session = await chat.CreateConversationAsync(model: "fake");
+
+        // Block the pre-inference prompt save BEFORE starting SendMessageAsync.
+        storage.BlockNextSave();
+
+        var firstTokenReceived = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sendTask = Task.Run(async () =>
+        {
+            await foreach (var token in chat.SendMessageAsync(session.Id, "Fast prompt"))
+            {
+                firstTokenReceived.TrySetResult(token);
+            }
+        });
+
+        await storage.SaveStarted!.Task.WaitAsync(Wait);
+        // Streaming MUST yield its first token even while the pre-inference prompt save is still blocked!
+        var firstToken = await firstTokenReceived.Task.WaitAsync(Wait);
+        firstToken.Should().NotBeNullOrEmpty();
+        sendTask.IsCompleted.Should().BeFalse("SendMessageAsync must wait for the in-flight prompt save before exiting");
+
+        storage.ReleaseSave!.SetResult();
+        await sendTask.WaitAsync(Wait);
+
+        var persisted = await storage.LoadAsync(session.Id);
+        persisted.Should().NotBeNull();
+        persisted!.Messages.Select(m => m.Role).Should().Equal(MessageRole.User, MessageRole.Assistant);
+    }
+
+    [Fact]
+    public async Task Send_WhenInferenceFailsWithBlockedPromptSave_AwaitsPromptSaveBeforeExiting()
+    {
+        var storage = new ScriptedStorage();
+        var fake = new FakeInferenceClient().SetTokenDelay(TimeSpan.Zero);
+        fake.QueueError(new InvalidOperationException("inference boom"));
+        var chat = NewChat(storage, fake);
+        var session = await chat.CreateConversationAsync(model: "fake");
+
+        storage.BlockNextSave();
+
+        var sendTask = Task.Run(async () =>
+        {
+            await foreach (var _ in chat.SendMessageAsync(session.Id, "Keep me"))
+            {
+            }
+        });
+
+        await storage.SaveStarted!.Task.WaitAsync(Wait);
+        // Allow inference error to occur while prompt save is still blocked.
+        await Task.Delay(50);
+        sendTask.IsCompleted.Should().BeFalse("must coalesce in-flight prompt save before exiting on error");
+
+        storage.ReleaseSave!.SetResult();
+        var act = () => sendTask.WaitAsync(Wait);
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("inference boom");
+
+        var persisted = await storage.LoadAsync(session.Id);
+        persisted!.Messages.Should().ContainSingle(m => m.Role == MessageRole.User && m.Content == "Keep me");
+    }
+
+    [Fact]
+    public async Task Delete_WhilePreInferencePromptSaveIsInFlight_Wins()
+    {
+        var storage = new ScriptedStorage();
+        var fake = new FakeInferenceClient().SetTokenDelay(TimeSpan.Zero);
+        fake.QueueResponse("Ignored answer");
+        var chat = NewChat(storage, fake);
+        var session = await chat.CreateConversationAsync(model: "fake");
+
+        storage.BlockNextSave();
+        var sendTask = Task.Run(async () =>
+        {
+            await foreach (var _ in chat.SendMessageAsync(session.Id, "Prompt during delete"))
+            {
+            }
+        });
+
+        await storage.SaveStarted!.Task.WaitAsync(Wait);
+        var deleteTask = chat.DeleteConversationAsync(session.Id);
+        await Task.Delay(50);
+        storage.ReleaseSave!.SetResult();
+
+        await Task.WhenAll(sendTask, deleteTask).WaitAsync(Wait);
+
+        storage.Contains(session.Id).Should().BeFalse("delete must win over both prompt and answer saves");
+        (await chat.GetConversationAsync(session.Id)).Should().BeNull();
+    }
 }

@@ -324,4 +324,105 @@ public class ConversationViewStateTests
         vm.IsStreamingModelOutput.Should().BeFalse();
         vm.Messages[0].IsStreaming.Should().BeFalse();
     }
+
+    [Fact]
+    public async Task MessageViewModel_BuffersStreamingContentAndThinking_AndFlushesInBatchesAndOnComplete()
+    {
+        var initialMessage = Message.Assistant(string.Empty, "llama3.2");
+        var vm = new InControl.ViewModels.MessageViewModel(initialMessage, TimeSpan.FromMilliseconds(80))
+        {
+            IsStreaming = true
+        };
+
+        var contentNotifications = 0;
+        var thinkingNotifications = 0;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(InControl.ViewModels.MessageViewModel.Content))
+                Interlocked.Increment(ref contentNotifications);
+            else if (e.PropertyName == nameof(InControl.ViewModels.MessageViewModel.Thinking))
+                Interlocked.Increment(ref thinkingNotifications);
+        };
+
+        // Rapid burst of 100 tokens each should NOT fire 100 PropertyChanged events or clone Message per token.
+        for (var i = 0; i < 100; i++)
+        {
+            vm.AppendThinking("t");
+            vm.AppendContent("a");
+        }
+
+        ReferenceEquals(vm.Message, initialMessage).Should().BeTrue("streaming tokens must not clone Message per token");
+        Volatile.Read(ref contentNotifications).Should().BeLessThan(5);
+        Volatile.Read(ref thinkingNotifications).Should().BeLessThan(5);
+
+        // After the batching interval, a batched snapshot notification fires.
+        await Task.Delay(180);
+        Volatile.Read(ref contentNotifications).Should().BeGreaterThanOrEqualTo(1);
+        Volatile.Read(ref thinkingNotifications).Should().BeGreaterThanOrEqualTo(1);
+
+        // Append trailing tokens and complete streaming -> flushes cleanly and updates Message once.
+        vm.AppendThinking("-end");
+        vm.AppendContent("-done");
+        vm.CompleteStreaming();
+
+        vm.IsStreaming.Should().BeFalse();
+        vm.Thinking.Should().Be(new string('t', 100) + "-end");
+        vm.Content.Should().Be(new string('a', 100) + "-done");
+        vm.Message.Content.Should().Be(vm.Content);
+        vm.CanSpeak.Should().BeTrue();
+    }
+
+    [Fact]
+    public void LoadConversationKeepingReplyExtras_ReconcilesInPlaceWithoutClearingMessages()
+    {
+        var vm = new ConversationViewModel();
+        var priorUser = Message.User("First question");
+        var priorAssistant = Message.Assistant("First answer", "llama3.2");
+        var initial = Core.Models.Conversation.Create("Session", "llama3.2")
+            .WithMessage(priorUser)
+            .WithMessage(priorAssistant);
+        vm.LoadConversation(initial);
+
+        var priorCard0 = vm.Messages[0];
+        var priorCard1 = vm.Messages[1];
+
+        // Simulate user prompt + streaming assistant output.
+        vm.AddUserIntent("Second question");
+        var userCard = vm.Messages[2];
+        vm.BeginModelOutput("llama3.2");
+        var streamingCard = vm.Messages[3];
+        vm.AppendThinking("reasoning step 1");
+        vm.AddActivity("Searched the web: test");
+        vm.AppendToModelOutput("Second ");
+        vm.AppendToModelOutput("answer");
+
+        // Build the persisted conversation returned by ChatService (new Guids for the newly saved messages).
+        var persistedUser = Message.User("Second question");
+        var persistedAssistant = Message.Assistant("Second answer", "llama3.2");
+        var updated = initial
+            .WithMessage(persistedUser)
+            .WithMessage(persistedAssistant);
+
+        var collectionChanges = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
+        vm.Messages.CollectionChanged += (_, e) => collectionChanges.Add(e.Action);
+
+        vm.LoadConversationKeepingReplyExtras(updated);
+
+        collectionChanges.Should().BeEmpty("reconciling in place must not clear or replace items in Messages");
+        vm.Messages.Should().HaveCount(4);
+        vm.Messages[0].Should().BeSameAs(priorCard0);
+        vm.Messages[1].Should().BeSameAs(priorCard1);
+        vm.Messages[2].Should().BeSameAs(userCard);
+        vm.Messages[3].Should().BeSameAs(streamingCard);
+
+        vm.Messages[2].Id.Should().Be(persistedUser.Id);
+        vm.Messages[3].Id.Should().Be(persistedAssistant.Id);
+        vm.Messages[3].Content.Should().Be("Second answer");
+        vm.Messages[3].Thinking.Should().Be("reasoning step 1");
+        vm.Messages[3].Activity.Should().Be("Searched the web: test");
+        vm.Messages[3].IsStreaming.Should().BeFalse();
+        vm.Messages[3].CanSpeak.Should().BeTrue();
+        vm.IsStreamingModelOutput.Should().BeFalse();
+        vm.GetConversation().Should().BeSameAs(updated);
+    }
 }

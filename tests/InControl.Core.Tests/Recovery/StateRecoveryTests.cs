@@ -140,6 +140,30 @@ public class StateRecoveryTests : IDisposable
         result.IsFailure.Should().BeTrue();
         result.Error!.Code.Should().Be(InControl.Core.Errors.ErrorCode.FileNotFound);
     }
+
+    [Fact]
+    public async Task RestoreBackupAsync_RejectsZipSlipArchive_AndKeepsExistingSessions()
+    {
+        UseTempPaths();
+        Directory.CreateDirectory(DataPaths.Sessions);
+        var existing = Conversation.Create("Keep Me");
+        var existingPath = Path.Combine(DataPaths.Sessions, $"{existing.Id}.json");
+        await File.WriteAllTextAsync(existingPath, StateSerializer.Serialize(existing));
+
+        var maliciousBackup = Path.Combine(_testDir, "malicious-backup.zip");
+        using (var archive = System.IO.Compression.ZipFile.Open(maliciousBackup, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry("../pwned.txt");
+            using var writer = new StreamWriter(entry.Open());
+            await writer.WriteAsync("escape");
+        }
+
+        var result = await StateRecovery.RestoreBackupAsync(maliciousBackup);
+
+        result.IsFailure.Should().BeTrue();
+        File.Exists(existingPath).Should().BeTrue();
+        File.Exists(Path.Combine(_testDir, "pwned.txt")).Should().BeFalse();
+    }
 }
 
 public class StateHealthReportTests

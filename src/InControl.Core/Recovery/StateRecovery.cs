@@ -235,7 +235,11 @@ public sealed class StateRecovery
 
             try
             {
-                System.IO.Compression.ZipFile.ExtractToDirectory(backupPath, stagingPath);
+                await SafeZipExtractor.ExtractToDirectoryAsync(
+                    backupPath,
+                    stagingPath,
+                    SafeZipOptions.BackupDefault,
+                    ct).ConfigureAwait(false);
                 Directory.CreateDirectory(stagingPath); // an empty archive extracts nothing
 
                 if (Directory.Exists(sessionsPath))

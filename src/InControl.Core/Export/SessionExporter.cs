@@ -310,10 +310,20 @@ public static class SessionImporter
     }
 
     /// <summary>
-    /// Imports conversations from an archive.
+    /// Imports conversations from an archive while enforcing entry count, per-entry,
+    /// and cumulative decompressed byte limits.
+    /// </summary>
+    public static Task<Result<IReadOnlyList<Conversation>>> ImportFromArchiveAsync(
+        string archivePath,
+        CancellationToken ct = default) =>
+        ImportFromArchiveAsync(archivePath, options: null, ct);
+
+    /// <summary>
+    /// Imports conversations from an archive using the specified archive safety limits.
     /// </summary>
     public static async Task<Result<IReadOnlyList<Conversation>>> ImportFromArchiveAsync(
         string archivePath,
+        SafeZipOptions? options,
         CancellationToken ct = default)
     {
         try
@@ -323,9 +333,19 @@ public static class SessionImporter
                 return InControlError.Create(ErrorCode.FileNotFound, $"Archive not found: {archivePath}");
             }
 
+            var opts = options ?? SafeZipOptions.SessionImportDefault;
             var conversations = new List<Conversation>();
 
             using var archive = System.IO.Compression.ZipFile.OpenRead(archivePath);
+
+            if (archive.Entries.Count > opts.MaxEntryCount)
+            {
+                return InControlError.Create(
+                    ErrorCode.FileOperationFailed,
+                    $"Archive contains {archive.Entries.Count} entries, exceeding maximum allowed {opts.MaxEntryCount}.");
+            }
+
+            long totalBytesRead = 0;
 
             foreach (var entry in archive.Entries)
             {
@@ -337,9 +357,20 @@ public static class SessionImporter
                     continue;
                 }
 
-                await using var stream = entry.Open();
-                using var reader = new StreamReader(stream);
-                var json = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+                var remainingBudget = opts.MaxTotalBytes - totalBytesRead;
+                if (remainingBudget <= 0)
+                {
+                    return InControlError.Create(
+                        ErrorCode.FileOperationFailed,
+                        $"Archive exceeds maximum allowed total uncompressed size of {opts.MaxTotalBytes} bytes.");
+                }
+
+                var entryLimit = Math.Min(opts.MaxEntryBytes, remainingBudget);
+                var (json, bytesRead) = await SafeZipExtractor.ReadEntryTextWithCountBoundedAsync(
+                    entry,
+                    entryLimit,
+                    ct: ct).ConfigureAwait(false);
+                totalBytesRead += bytesRead;
 
                 try
                 {
