@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using InControl.App.Services;
 
@@ -43,6 +45,12 @@ public sealed partial class RecoveryBanner : UserControl
         DetailsText.Text = recovery.GetRecoveryDetails();
 
         BannerBorder.Visibility = Visibility.Visible;
+        WinUiAccessibilityAnnouncer.Resolve().Announce(
+            BannerBorder,
+            $"{TitleText.Text} {DetailsText.Text}",
+            liveSetting: AutomationLiveSetting.Assertive,
+            assertive: true,
+            activityId: "InControl.Recovery");
     }
 
     /// <summary>

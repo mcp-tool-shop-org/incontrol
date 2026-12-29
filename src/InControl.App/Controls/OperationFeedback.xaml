@@ -14,7 +14,8 @@
             Padding="12,8"
             Visibility="Collapsed"
             HorizontalAlignment="Left"
-            VerticalAlignment="Center">
+            VerticalAlignment="Center"
+            AutomationProperties.LiveSetting="Polite">
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -39,10 +40,13 @@
             <Button x:Name="DismissButton"
                     Grid.Column="2"
                     Style="{StaticResource GhostButtonStyle}"
+                    MinWidth="24"
+                    MinHeight="24"
                     Padding="4"
                     Margin="8,0,0,0"
                     Visibility="Collapsed"
-                    ToolTipService.ToolTip="Dismiss">
+                    ToolTipService.ToolTip="Dismiss"
+                    AutomationProperties.Name="Dismiss notification">
                 <FontIcon Glyph="&#xE8BB;" FontSize="12" />
             </Button>
         </Grid>

@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.Extensions.Options;
@@ -31,6 +33,8 @@ public sealed partial class MainWindow : Window
     private UserControl? _currentPage;
     private bool _isOffline;
     private bool _isSidebarCollapsed = true;
+    private object? _palettePreviousFocus;
+    private object? _pagePreviousFocus;
     private readonly NavigationService _navigation = NavigationService.Instance;
     private readonly ConversationViewModel _conversationVm = new();
     private readonly SessionListViewModel _sessionListVm = new();
@@ -110,6 +114,7 @@ public sealed partial class MainWindow : Window
                     return;
             }
 
+            var isUrgent = severity is InfoBarSeverity.Error or InfoBarSeverity.Warning;
             var bar = new InfoBar
             {
                 Message = message,
@@ -117,6 +122,7 @@ public sealed partial class MainWindow : Window
                 IsClosable = true,
                 IsOpen = true
             };
+            AutomationProperties.SetLiveSetting(bar, isUrgent ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
             bar.Closed += (sender, _) =>
             {
                 if (sender is UIElement element)
@@ -126,6 +132,12 @@ public sealed partial class MainWindow : Window
             NoticeHost.Children.Add(bar);
             while (NoticeHost.Children.Count > 3)
                 NoticeHost.Children.RemoveAt(0);
+
+            WinUiAccessibilityAnnouncer.Resolve().Announce(
+                NoticeHost,
+                message,
+                assertive: isUrgent,
+                activityId: "InControl.Notice");
         }
 
         if (DispatcherQueue.HasThreadAccess)
@@ -574,7 +586,7 @@ public sealed partial class MainWindow : Window
 
             await Task.Yield();
 
-            var yieldCounter = 0;
+            var lastScrollMs = Environment.TickCount64;
 
             var options = new SendOptions
             {
@@ -600,10 +612,11 @@ public sealed partial class MainWindow : Window
                     continue;
 
                 _conversationVm.AppendToModelOutput(token);
-                if (++yieldCounter % 3 == 0)
+                var nowMs = Environment.TickCount64;
+                if (nowMs - lastScrollMs >= 150)
                 {
+                    lastScrollMs = nowMs;
                     ConversationView.ScrollToBottom();
-                    await Task.Yield();
                 }
             }
 
@@ -1130,6 +1143,11 @@ public sealed partial class MainWindow : Window
 
     private void NavigateToPageInternal(Type pageType)
     {
+        if (_currentPage == null && Content?.XamlRoot != null)
+        {
+            _pagePreviousFocus = FocusManager.GetFocusedElement(Content.XamlRoot);
+        }
+
         // Remove current page if any
         if (_currentPage != null)
         {
@@ -1148,6 +1166,18 @@ public sealed partial class MainWindow : Window
         // Show page host, hide home view
         HomeView.Visibility = Visibility.Collapsed;
         PageHost.Visibility = Visibility.Visible;
+
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (page.FindName("BackButton") is Control backButton && backButton.IsEnabled)
+            {
+                backButton.Focus(FocusState.Programmatic);
+            }
+            else if (FocusManager.FindFirstFocusableElement(page) is Control firstFocusable)
+            {
+                firstFocusable.Focus(FocusState.Programmatic);
+            }
+        });
     }
 
     private void WirePageEvents(UserControl page)
@@ -1219,6 +1249,7 @@ public sealed partial class MainWindow : Window
             SessionSidebar.Visibility = Visibility.Collapsed;
             SidebarToggleIcon.Glyph = "\uE76C"; // ChevronRight
             ToolTipService.SetToolTip(SidebarToggleButton, "Expand sidebar (Ctrl+B)");
+            AutomationProperties.SetName(SidebarToggleButton, "Expand sidebar");
         }
         else
         {
@@ -1228,6 +1259,7 @@ public sealed partial class MainWindow : Window
             SessionSidebar.Visibility = Visibility.Visible;
             SidebarToggleIcon.Glyph = "\uE76B"; // ChevronLeft
             ToolTipService.SetToolTip(SidebarToggleButton, "Collapse sidebar (Ctrl+B)");
+            AutomationProperties.SetName(SidebarToggleButton, "Collapse sidebar");
         }
     }
 
@@ -1246,6 +1278,15 @@ public sealed partial class MainWindow : Window
 
     private void ShowCommandPalette()
     {
+        if (CommandPaletteOverlay.Visibility != Visibility.Visible && Content?.XamlRoot != null)
+        {
+            _palettePreviousFocus = FocusManager.GetFocusedElement(Content.XamlRoot);
+        }
+
+        AppBar.IsEnabled = false;
+        ShellContentHost.IsEnabled = false;
+        StatusStrip.IsEnabled = false;
+
         CommandPaletteOverlay.Visibility = Visibility.Visible;
         CommandPalette.Reset();
         CommandPalette.Focus();
@@ -1254,6 +1295,17 @@ public sealed partial class MainWindow : Window
     private void HideCommandPalette()
     {
         CommandPaletteOverlay.Visibility = Visibility.Collapsed;
+
+        AppBar.IsEnabled = true;
+        ShellContentHost.IsEnabled = true;
+        StatusStrip.IsEnabled = true;
+
+        var previous = _palettePreviousFocus as Control;
+        _palettePreviousFocus = null;
+        if (previous != null && previous.IsLoaded && previous.IsEnabled)
+        {
+            previous.Focus(FocusState.Programmatic);
+        }
     }
 
     private void OnModelSelected(object? sender, string modelName)
@@ -1483,5 +1535,23 @@ public sealed partial class MainWindow : Window
         // Show home view, hide page host
         HomeView.Visibility = Visibility.Visible;
         PageHost.Visibility = Visibility.Collapsed;
+
+        var previous = _pagePreviousFocus as Control;
+        _pagePreviousFocus = null;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (previous != null && previous.IsLoaded && previous.IsEnabled)
+            {
+                previous.Focus(FocusState.Programmatic);
+            }
+            else if (FocusManager.FindFirstFocusableElement(ConversationView) is Control fallback)
+            {
+                fallback.Focus(FocusState.Programmatic);
+            }
+            else
+            {
+                ConversationView.Focus(FocusState.Programmatic);
+            }
+        });
     }
 }

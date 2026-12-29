@@ -6,7 +6,7 @@
     xmlns:local="using:InControl.App.Controls">
 
     <!-- Execution Indicator: Shows current execution state with elapsed time -->
-    <Grid x:Name="RootGrid" Visibility="Collapsed">
+    <Grid x:Name="RootGrid" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />

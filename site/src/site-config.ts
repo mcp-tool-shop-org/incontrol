@@ -6,7 +6,7 @@ export const config: SiteConfig = {
   logoBadge: 'IC',
   brandName: 'InControl',
   repoUrl: 'https://github.com/mcp-tool-shop-org/incontrol',
-  footerText: 'Built by <a href="https://mcp-tool-shop.github.io/">MCP Tool Shop</a>',
+  footerText: 'Built by <a href="https://mcp-tool-shop.github.io/" style="color:var(--color-muted);text-decoration:underline">MCP Tool Shop</a>',
 
   hero: {
     badge: 'Open source',

@@ -215,7 +215,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="1" IsOn="True" />
+                                <ToggleSwitch Grid.Column="1" IsOn="True" AutomationProperties.Name="GPU acceleration" />
                             </Grid>
 
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
@@ -232,7 +232,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ComboBox Grid.Column="1" SelectedIndex="1" MinWidth="120">
+                                <ComboBox Grid.Column="1" SelectedIndex="1" MinWidth="120" AutomationProperties.Name="Default context length">
                                     <ComboBoxItem Content="2048" />
                                     <ComboBoxItem Content="4096" />
                                     <ComboBoxItem Content="8192" />
@@ -262,7 +262,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="1" x:Name="AutoSpeakToggle" IsOn="True" />
+                                <ToggleSwitch Grid.Column="1" x:Name="AutoSpeakToggle" IsOn="True" AutomationProperties.Name="Auto-speak responses" />
                             </Grid>
 
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
@@ -299,7 +299,8 @@
                                 </StackPanel>
                                 <Slider Grid.Column="1" x:Name="VoiceVolumeSlider"
                                         Minimum="0" Maximum="1" StepFrequency="0.05"
-                                        Value="0.8" Width="180" />
+                                        Value="0.8" Width="180"
+                                        AutomationProperties.Name="Voice volume" />
                             </Grid>
 
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
@@ -318,7 +319,8 @@
                                 </StackPanel>
                                 <Slider Grid.Column="1" x:Name="VoiceSpeedSlider"
                                         Minimum="0.5" Maximum="2.0" StepFrequency="0.1"
-                                        Value="1.0" Width="180" />
+                                        Value="1.0" Width="180"
+                                        AutomationProperties.Name="Voice speed" />
                             </Grid>
 
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
@@ -360,7 +362,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="1" IsOn="True" />
+                                <ToggleSwitch Grid.Column="1" IsOn="True" AutomationProperties.Name="Enable memory" />
                             </Grid>
 
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
@@ -377,7 +379,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="1" IsOn="True" />
+                                <ToggleSwitch Grid.Column="1" IsOn="True" AutomationProperties.Name="Tool access" />
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -475,7 +477,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="1" x:Name="OfflineModeToggle" IsOn="False" />
+                                <ToggleSwitch Grid.Column="1" x:Name="OfflineModeToggle" IsOn="False" AutomationProperties.Name="Offline mode" />
                             </Grid>
 
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
@@ -517,7 +519,7 @@
                                                Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="1" IsOn="True" />
+                                <ToggleSwitch Grid.Column="1" IsOn="True" AutomationProperties.Name="Automatic updates" />
                             </Grid>
 
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
@@ -591,7 +593,7 @@
                     <StackPanel HorizontalAlignment="Center" Spacing="12">
                         <FontIcon Glyph="&#xE721;"
                                   FontSize="32"
-                                  Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                   HorizontalAlignment="Center" />
                         <TextBlock x:Name="NoResultsText"
                                    Text="No settings found"

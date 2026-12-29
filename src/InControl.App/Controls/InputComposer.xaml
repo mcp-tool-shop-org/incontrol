@@ -52,7 +52,6 @@
                           x:Name="ModelSelector"
                           PlaceholderText="Select model"
                           MinWidth="180"
-                          TabIndex="0"
                           AutomationProperties.Name="Model selector"
                           AutomationProperties.HelpText="Choose the AI model for inference"
                           ItemTemplate="{StaticResource ModelItemTemplate}">
@@ -147,9 +146,8 @@
                          MaxHeight="200"
                          Padding="12"
                          BorderThickness="1"
-                         BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                         BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
                          CornerRadius="4"
-                         TabIndex="1"
                          AutomationProperties.Name="Prompt input"
                          AutomationProperties.HelpText="Enter your prompt here. Press Enter to send, Shift+Enter for new line." />
             </Grid>
@@ -209,13 +207,13 @@
                     <TextBlock x:Name="CharacterCount"
                                Text="0 characters"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
                     <!-- Keyboard Hint -->
                     <TextBlock x:Name="KeyboardHint"
                                Text="Enter to send · Shift+Enter for new line"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
 
                 <!-- Single Action Button (switches between Run and Cancel) -->
@@ -223,7 +221,6 @@
                         Grid.Column="1"
                         ToolTipService.ToolTip="Select a model to enable"
                         IsEnabled="False"
-                        TabIndex="2"
                         AutomationProperties.Name="Run"
                         AccessKey="R">
                     <StackPanel Orientation="Horizontal" Spacing="6">

@@ -21,7 +21,7 @@
                            MaxLines="1" />
                 <TextBlock Text="{Binding Detail}"
                            Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            TextTrimming="CharacterEllipsis"
                            MaxLines="2" />
             </StackPanel>
@@ -46,7 +46,9 @@
                          Width="8"
                          Height="8"
                          VerticalAlignment="Center"
-                         Fill="{ThemeResource SystemFillColorSuccessBrush}" />
+                         Fill="{ThemeResource SystemFillColorSuccessBrush}"
+                         ToolTipService.ToolTip="Ready"
+                         AutomationProperties.Name="Session ready" />
 
                 <!-- Title -->
                 <TextBlock Grid.Column="1"
@@ -62,7 +64,7 @@
                            Grid.RowSpan="2"
                            Text="{Binding MessageCount}"
                            Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            VerticalAlignment="Center" />
 
                 <!-- Timestamp + Message count -->
@@ -70,7 +72,7 @@
                            Grid.Row="1"
                            Text="{Binding Subtitle}"
                            Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Grid>
         </DataTemplate>
     </UserControl.Resources>
@@ -107,7 +109,8 @@
                       MaxHeight="88"
                       Margin="8,0,8,8"
                       Padding="4,0"
-                      IsItemClickEnabled="True">
+                      IsItemClickEnabled="True"
+                      AutomationProperties.Name="Projects">
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem">
                         <Setter Property="Padding" Value="8,4" />
@@ -136,7 +139,8 @@
                             x:Name="SessionSearch"
                             PlaceholderText="Search sessions..."
                             QueryIcon="Find"
-                            Margin="12,0,12,8">
+                            Margin="12,0,12,8"
+                            AutomationProperties.Name="Search sessions">
                 <AutoSuggestBox.KeyboardAccelerators>
                     <KeyboardAccelerator Key="F" Modifiers="Control" />
                 </AutoSuggestBox.KeyboardAccelerators>
@@ -150,13 +154,15 @@
                 <TextBlock Text="Pinned"
                            Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           AutomationProperties.HeadingLevel="Level2"
                            Margin="16,0,0,4" />
                 <ListView x:Name="PinnedList"
                           SelectionMode="Single"
                           ItemTemplate="{StaticResource SessionItemTemplate}"
                           Padding="4,0"
                           MaxHeight="120"
-                          IsItemClickEnabled="True">
+                          IsItemClickEnabled="True"
+                          AutomationProperties.Name="Pinned sessions">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="Padding" Value="4,2" />
@@ -179,7 +185,7 @@
                             Spacing="4">
                     <FontIcon Glyph="&#xE7C5;"
                               FontSize="28"
-                              Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                               HorizontalAlignment="Center"
                               Margin="0,0,0,8" />
                     <TextBlock Text="No sessions in this project"
@@ -190,7 +196,7 @@
                                TextWrapping="Wrap" />
                     <TextBlock Text="Create one to start working."
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                HorizontalAlignment="Center"
                                TextAlignment="Center" />
                 </StackPanel>
@@ -202,7 +208,8 @@
                           ItemTemplate="{StaticResource SessionItemTemplate}"
                           Padding="4,0"
                           IsItemClickEnabled="True"
-                          SingleSelectionFollowsFocus="True">
+                          SingleSelectionFollowsFocus="True"
+                          AutomationProperties.Name="Recent sessions">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="Padding" Value="4,2" />
@@ -212,6 +219,7 @@
                         <TextBlock Text="Recent"
                                    Style="{StaticResource CaptionTextBlockStyle}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   AutomationProperties.HeadingLevel="Level2"
                                    Margin="12,0,0,8" />
                     </ListView.Header>
                 </ListView>
@@ -225,20 +233,23 @@
                     <StackPanel Spacing="4">
                         <TextBlock Text="Memory"
                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   AutomationProperties.HeadingLevel="Level2" />
                         <TextBlock Text="Project notes are shared. A session note stays in that session."
                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    TextWrapping="Wrap" />
                         <TextBox x:Name="InstructionsBox"
                                  PlaceholderText="Project instructions"
                                  AcceptsReturn="True"
                                  TextWrapping="Wrap"
-                                 MaxHeight="44" />
+                                 MaxHeight="44"
+                                 AutomationProperties.Name="Project instructions" />
                         <ListView x:Name="MemoryList"
                                   SelectionMode="Single"
                                   ItemTemplate="{StaticResource MemoryNoteTemplate}"
-                                  MaxHeight="64" />
+                                  MaxHeight="64"
+                                  AutomationProperties.Name="Saved memory notes" />
                         <Button x:Name="RememberProjectButton"
                                 HorizontalAlignment="Stretch"
                                 Padding="8,4"

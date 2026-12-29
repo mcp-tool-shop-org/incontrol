@@ -18,7 +18,12 @@
         <controls:AppBar x:Name="AppBar" Grid.Row="0" />
 
         <!-- Main Content Area with Page Navigation -->
-        <Grid Grid.Row="1">
+        <ContentControl x:Name="ShellContentHost"
+                        Grid.Row="1"
+                        IsTabStop="False"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch">
+        <Grid>
             <!-- Home View (Chat) -->
             <Grid x:Name="HomeView">
                 <Grid.ColumnDefinitions>
@@ -41,6 +46,7 @@
                             Margin="6,6,0,0"
                             Canvas.ZIndex="10"
                             ToolTipService.ToolTip="Expand sidebar (Ctrl+B)"
+                            AutomationProperties.Name="Expand sidebar"
                             Background="Transparent"
                             BorderThickness="0">
                         <FontIcon x:Name="SidebarToggleIcon" Glyph="&#xE76C;" FontSize="16" />
@@ -53,6 +59,7 @@
                 <!-- Pages are added dynamically -->
             </Grid>
         </Grid>
+        </ContentControl>
 
         <!-- Notices: failures the user should see, closable -->
         <StackPanel x:Name="NoticeHost"
@@ -61,7 +68,8 @@
                     HorizontalAlignment="Center"
                     MaxWidth="640"
                     Margin="48,8,48,0"
-                    Spacing="4" />
+                    Spacing="4"
+                    AutomationProperties.LiveSetting="Polite" />
 
         <!-- Status Strip (Bottom) -->
         <controls:StatusStrip x:Name="StatusStrip" Grid.Row="2" />
@@ -70,6 +78,9 @@
         <Grid x:Name="CommandPaletteOverlay"
               Grid.RowSpan="3"
               Visibility="Collapsed"
+              TabFocusNavigation="Cycle"
+              XYFocusKeyboardNavigation="Enabled"
+              AutomationProperties.Name="Command Palette"
               Background="{ThemeResource SmokeFillColorDefaultBrush}">
             <Border HorizontalAlignment="Center"
                     VerticalAlignment="Top"

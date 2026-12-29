@@ -33,6 +33,7 @@ public static class Startup
         services.AddApplicationServices();
         services.AddVoiceServices();
         services.AddSingleton<IAudioPlayer, AudioGraphPlayer>();
+        services.AddSingleton<InControl.App.Services.IAccessibilityAnnouncer, InControl.App.Services.WinUiAccessibilityAnnouncer>();
 
         // ViewModels
         ConfigureViewModels(services);

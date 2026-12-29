@@ -13,7 +13,8 @@
             BorderBrush="{ThemeResource SystemFillColorCautionBrush}"
             BorderThickness="0,0,0,1"
             Padding="16,12"
-            Visibility="Collapsed">
+            Visibility="Collapsed"
+            AutomationProperties.LiveSetting="Assertive">
 
         <Grid>
             <Grid.ColumnDefinitions>

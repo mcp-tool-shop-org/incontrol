@@ -156,20 +156,24 @@ public sealed partial class HelpPage : UserControl
                 _ => "\uE946"                          // Info
             };
 
-            var statusColor = check.Status switch
+            var statusBrushKey = check.Status switch
             {
-                DiagnosticStatus.Pass => Microsoft.UI.Colors.LimeGreen,
-                DiagnosticStatus.Warning => Microsoft.UI.Colors.Orange,
-                DiagnosticStatus.Fail => Microsoft.UI.Colors.Red,
-                _ => Microsoft.UI.Colors.Gray
+                DiagnosticStatus.Pass => "SystemFillColorSuccessBrush",
+                DiagnosticStatus.Warning => "SystemFillColorCautionBrush",
+                DiagnosticStatus.Fail => "SystemFillColorCriticalBrush",
+                _ => "SystemFillColorNeutralBrush"
             };
+
+            var statusBrush = Application.Current.Resources.TryGetValue(statusBrushKey, out var res) && res is Microsoft.UI.Xaml.Media.Brush b
+                ? b
+                : (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
 
             var row = new StackPanel { Orientation = Microsoft.UI.Xaml.Controls.Orientation.Horizontal, Spacing = 8 };
             row.Children.Add(new FontIcon
             {
                 Glyph = statusIcon,
                 FontSize = 14,
-                Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(statusColor)
+                Foreground = statusBrush
             });
             row.Children.Add(new TextBlock { Text = $"{check.Name}: {check.Message}" });
             content.Children.Add(row);
@@ -179,7 +183,7 @@ public sealed partial class HelpPage : UserControl
         content.Children.Add(new TextBlock
         {
             Text = "\nClick 'Copy to Clipboard' to copy the full report.",
-            Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Gray),
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
             FontStyle = Windows.UI.Text.FontStyle.Italic
         });
 

@@ -312,7 +312,11 @@ public sealed partial class StatusIndicator : UserControl
         {
             return brush;
         }
-        return new SolidColorBrush(Microsoft.UI.Colors.Gray);
+        if (Application.Current.Resources.TryGetValue("SystemFillColorNeutralBrush", out var fallback) && fallback is Brush fallbackBrush)
+        {
+            return fallbackBrush;
+        }
+        return (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
     }
 
     #endregion

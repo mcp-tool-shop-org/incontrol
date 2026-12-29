@@ -1,7 +1,9 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI;
+using InControl.App.Services;
 
 namespace InControl.App.Controls;
 
@@ -62,11 +64,14 @@ public sealed partial class StatusStrip : UserControl
         {
             ModelText.Text = modelName;
             ModelIcon.Foreground = (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"];
+            AutomationProperties.SetName(ModelStatusButton, $"Model status: {modelName}");
+            AnnounceStatus($"Model ready: {modelName}");
         }
         else
         {
             ModelText.Text = "No model";
             ModelIcon.Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+            AutomationProperties.SetName(ModelStatusButton, "Model status: No model");
         }
     }
 
@@ -77,6 +82,7 @@ public sealed partial class StatusStrip : UserControl
     {
         DeviceText.Text = deviceType;
         DeviceIcon.Glyph = isGpu ? "\uE950" : "\uE7F4"; // GPU or CPU icon
+        AutomationProperties.SetName(DeviceStatusButton, $"Device status: {deviceType}");
     }
 
     /// <summary>
@@ -88,13 +94,17 @@ public sealed partial class StatusStrip : UserControl
         {
             ConnectivityText.Text = "Offline";
             ConnectivityIcon.Glyph = "\uE8CD"; // Airplane
-            ConnectivityIcon.Foreground = new SolidColorBrush(Colors.Orange);
+            ConnectivityIcon.Foreground = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
+            AutomationProperties.SetName(ConnectivityButton, "Connectivity status: Offline");
+            AnnounceStatus("Connectivity: Offline");
         }
         else
         {
             ConnectivityText.Text = "Online";
             ConnectivityIcon.Glyph = "\uE701"; // Globe
             ConnectivityIcon.Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+            AutomationProperties.SetName(ConnectivityButton, "Connectivity status: Online");
+            AnnounceStatus("Connectivity: Online");
         }
     }
 
@@ -111,10 +121,15 @@ public sealed partial class StatusStrip : UserControl
     /// </summary>
     public void SetAssistantStatus(bool isEnabled, string statusText = "Assistant")
     {
-        AssistantText.Text = statusText;
+        var display = string.IsNullOrWhiteSpace(statusText) || string.Equals(statusText, "Assistant", StringComparison.Ordinal)
+            ? (isEnabled ? "Assistant: On" : "Assistant: Off")
+            : statusText;
+        AssistantText.Text = display;
         AssistantIndicator.Fill = isEnabled
             ? (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"]
             : (Brush)Application.Current.Resources["SystemFillColorNeutralBrush"];
+        AutomationProperties.SetName(AssistantButton, display);
+        AnnounceStatus(display);
     }
 
     /// <summary>
@@ -124,6 +139,16 @@ public sealed partial class StatusStrip : UserControl
     {
         MemoryButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         MemoryText.Text = $"{gigabytes:F1} GB";
+        AutomationProperties.SetName(MemoryButton, $"Memory usage: {MemoryText.Text}");
+    }
+
+    private void AnnounceStatus(string message)
+    {
+        WinUiAccessibilityAnnouncer.Resolve().Announce(
+            StatusStripRoot,
+            message,
+            liveSetting: AutomationLiveSetting.Polite,
+            activityId: "InControl.StatusStrip");
     }
 
     #endregion

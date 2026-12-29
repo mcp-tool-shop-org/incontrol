@@ -26,6 +26,7 @@
 
                 <TextBlock Text="Welcome to InControl"
                            Style="{StaticResource SubtitleTextBlockStyle}"
+                           AutomationProperties.HeadingLevel="Level1"
                            HorizontalAlignment="Center" />
 
                 <TextBlock Text="Ollama on this PC, unless you connect a GPU over SSH."
@@ -33,7 +34,7 @@
                            HorizontalAlignment="Center" />
 
                 <TextBlock Text="Prompts stay here until you send them to a machine you rented."
-                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            HorizontalAlignment="Center"
                            Margin="0,8,0,0" />
             </StackPanel>
@@ -51,6 +52,7 @@
 
                 <TextBlock Text="This session is empty"
                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                           AutomationProperties.HeadingLevel="Level1"
                            HorizontalAlignment="Center" />
 
                 <TextBlock Text="Enter a prompt to begin."
@@ -110,12 +112,11 @@
 
                     <!-- Context menu hint -->
                     <TextBlock x:Name="ContextMenuHint"
-                               Text="Right-click messages for more options"
+                               Text="Right-click messages or use the more-options button for actions"
                                Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                HorizontalAlignment="Center"
-                               Margin="0,0,0,16"
-                               Opacity="0.6" />
+                               Margin="0,0,0,16" />
                 </Grid>
             </ScrollViewer>
         </Grid>

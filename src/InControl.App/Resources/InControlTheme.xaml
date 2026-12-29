@@ -56,7 +56,7 @@
     <SolidColorBrush x:Key="IntentModelBrush" Color="{ThemeResource TextFillColorSecondary}" />
 
     <!-- State colors (not emotional - factual) -->
-    <SolidColorBrush x:Key="StateIdleBrush" Color="{ThemeResource TextFillColorTertiary}" />
+    <SolidColorBrush x:Key="StateIdleBrush" Color="{ThemeResource TextFillColorSecondary}" />
     <SolidColorBrush x:Key="StateActiveBrush" Color="{ThemeResource SystemFillColorSuccess}" />
     <SolidColorBrush x:Key="StateIssueBrush" Color="{ThemeResource SystemFillColorCritical}" />
     <SolidColorBrush x:Key="StateWarningBrush" Color="{ThemeResource SystemFillColorCaution}" />
@@ -112,8 +112,8 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="Padding" Value="8" />
-        <Setter Property="MinWidth" Value="0" />
-        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="24" />
+        <Setter Property="MinHeight" Value="24" />
     </Style>
 
     <!-- Pill button for status indicators -->
@@ -190,7 +190,9 @@
 
     <!-- Status strip button style -->
     <Style x:Key="StatusStripButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-        <Setter Property="Padding" Value="4,2" />
+        <Setter Property="Padding" Value="6,2" />
+        <Setter Property="MinWidth" Value="24" />
+        <Setter Property="MinHeight" Value="24" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
     </Style>
@@ -213,12 +215,12 @@
 
     <!-- Stat label for inspector -->
     <Style x:Key="StatLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondary}" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
     </Style>
 
     <!-- Empty state text -->
     <Style x:Key="EmptyStateTextStyle" TargetType="TextBlock">
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiary}" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         <Setter Property="TextAlignment" Value="Center" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>

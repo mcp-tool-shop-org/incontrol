@@ -106,6 +106,16 @@ public sealed partial class SetupWizard : UserControl
 
         UpdateNavigationButtons();
         UpdateBackendUI();
+
+        Control? focusTarget = _viewModel.CurrentStep switch
+        {
+            OnboardingStep.ModelSelection when ModelSelector.IsEnabled => ModelSelector,
+            _ when NextButton.IsEnabled => NextButton,
+            _ when BackButton.Visibility == Visibility.Visible && BackButton.IsEnabled => BackButton,
+            _ when SkipButton.Visibility == Visibility.Visible && SkipButton.IsEnabled => SkipButton,
+            _ => null
+        };
+        focusTarget?.Focus(FocusState.Programmatic);
     }
 
     private void UpdateNavigationButtons()

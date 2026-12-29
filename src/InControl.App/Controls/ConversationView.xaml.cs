@@ -187,9 +187,32 @@ public sealed partial class ConversationView : UserControl
     {
         if (sender is MessageCard card)
         {
-            card.SpeakRequested += (s, msg) => SpeakRequested?.Invoke(this, msg);
-            card.StopSpeakRequested += (s, _) => StopSpeakRequested?.Invoke(this, EventArgs.Empty);
-            card.DeleteRequested += (s, msg) => MessageDeleteRequested?.Invoke(this, msg);
+            card.SpeakRequested -= OnCardSpeakRequested;
+            card.StopSpeakRequested -= OnCardStopSpeakRequested;
+            card.DeleteRequested -= OnCardDeleteRequested;
+            card.Unloaded -= OnMessageCardUnloaded;
+
+            card.SpeakRequested += OnCardSpeakRequested;
+            card.StopSpeakRequested += OnCardStopSpeakRequested;
+            card.DeleteRequested += OnCardDeleteRequested;
+            card.Unloaded += OnMessageCardUnloaded;
         }
     }
+
+    private void OnMessageCardUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is MessageCard card)
+        {
+            card.SpeakRequested -= OnCardSpeakRequested;
+            card.StopSpeakRequested -= OnCardStopSpeakRequested;
+            card.DeleteRequested -= OnCardDeleteRequested;
+            card.Unloaded -= OnMessageCardUnloaded;
+        }
+    }
+
+    private void OnCardSpeakRequested(object? sender, MessageViewModel msg) => SpeakRequested?.Invoke(this, msg);
+
+    private void OnCardStopSpeakRequested(object? sender, EventArgs e) => StopSpeakRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnCardDeleteRequested(object? sender, MessageViewModel msg) => MessageDeleteRequested?.Invoke(this, msg);
 }
