@@ -10,18 +10,18 @@ namespace InControl.Services.Voice;
 /// </summary>
 public sealed class FallbackVoiceService : IVoiceService
 {
-    private readonly KokoroVoiceService _primary;
-    private readonly WindowsVoiceService _fallback;
+    private readonly IVoiceService _primary;
+    private readonly IVoiceService _fallback;
     private readonly ILogger<FallbackVoiceService> _logger;
 
     public FallbackVoiceService(
-        KokoroVoiceService primary,
-        WindowsVoiceService fallback,
+        IVoiceService primary,
+        IVoiceService fallback,
         ILogger<FallbackVoiceService> logger)
     {
-        _primary = primary;
-        _fallback = fallback;
-        _logger = logger;
+        _primary = primary ?? throw new ArgumentNullException(nameof(primary));
+        _fallback = fallback ?? throw new ArgumentNullException(nameof(fallback));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         // Bubble events from whichever engine is active.
         _primary.ConnectionStateChanged += (_, _) => ConnectionStateChanged?.Invoke(this, ConnectionState);
@@ -100,10 +100,22 @@ public sealed class FallbackVoiceService : IVoiceService
 
     public async Task StopSpeakingAsync(CancellationToken ct = default)
     {
-        // Start both stops before awaiting either, so Windows speech is not stuck behind Kokoro.
-        var primaryStop = _primary.StopSpeakingAsync(ct);
-        var fallbackStop = _fallback.StopSpeakingAsync(ct);
+        // Start both stops before awaiting either, so fallback speech is not stuck behind primary.
+        var primaryStop = StartStopSafely(_primary, ct);
+        var fallbackStop = StartStopSafely(_fallback, ct);
         try { await primaryStop; } catch { /* ignore */ }
         try { await fallbackStop; } catch { /* ignore */ }
+    }
+
+    private static Task StartStopSafely(IVoiceService service, CancellationToken ct)
+    {
+        try
+        {
+            return service.StopSpeakingAsync(ct);
+        }
+        catch
+        {
+            return Task.CompletedTask;
+        }
     }
 }

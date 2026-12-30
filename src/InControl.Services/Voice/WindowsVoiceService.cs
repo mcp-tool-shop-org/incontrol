@@ -131,7 +131,6 @@ public sealed class WindowsVoiceService : IVoiceService, IDisposable
         EventHandler<SpeakCompletedEventArgs>? completed = null;
         completed = (_, e) =>
         {
-            _synth.SpeakCompleted -= completed;
             if (e.Cancelled)
                 tcs.TrySetCanceled();
             else if (e.Error is not null)
@@ -159,6 +158,10 @@ public sealed class WindowsVoiceService : IVoiceService, IDisposable
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Windows TTS speak failed");
+        }
+        finally
+        {
+            _synth.SpeakCompleted -= completed;
         }
     }
 

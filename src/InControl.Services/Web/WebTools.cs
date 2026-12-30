@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using InControl.Core.Compute;
 using InControl.Core.Models;
 
 namespace InControl.Services.Web;
@@ -28,22 +29,37 @@ public sealed partial class WebTools : IDisposable
     private readonly Func<string, CancellationToken, Task<IPAddress[]>> _dnsResolver;
 
     public WebTools(ILogger<WebTools> logger, HttpMessageHandler? handler = null)
-        : this(logger, handler, dnsResolver: null)
+        : this(logger, handler, dnsResolver: null, isOffline: null)
+    {
+    }
+
+    public WebTools(ILogger<WebTools> logger, Func<bool>? isOffline)
+        : this(logger, handler: null, dnsResolver: null, isOffline: isOffline)
     {
     }
 
     internal WebTools(
         ILogger<WebTools> logger,
         HttpMessageHandler? handler,
-        Func<string, CancellationToken, Task<IPAddress[]>>? dnsResolver)
+        Func<string, CancellationToken, Task<IPAddress[]>>? dnsResolver,
+        Func<bool>? isOffline = null)
     {
         _logger = logger;
         _dnsResolver = dnsResolver ?? ResolveHostAddressesAsync;
 
         if (handler is null)
         {
-            var socketsHandler = CreatePinnedSocketsHandler(_dnsResolver);
-            _http = new HttpClient(socketsHandler, disposeHandler: true);
+            HttpMessageHandler baseHandler = CreatePinnedSocketsHandler(_dnsResolver);
+            if (isOffline is not null)
+            {
+                baseHandler = new OfflineHttpMessageHandler(isOffline, baseHandler);
+            }
+
+            _http = new HttpClient(baseHandler, disposeHandler: true);
+        }
+        else if (isOffline is not null)
+        {
+            _http = new HttpClient(new OfflineHttpMessageHandler(isOffline, handler), disposeHandler: false);
         }
         else
         {
@@ -356,6 +372,10 @@ public sealed partial class WebTools : IDisposable
             try
             {
                 response = await _http.GetAsync(currentUri, HttpCompletionOption.ResponseHeadersRead, ct);
+            }
+            catch (OfflineModeException)
+            {
+                return (null, null, "Offline mode is enabled; web access is blocked.");
             }
             catch (Exception ex) when (FindPrivateNetworkException(ex) is not null)
             {

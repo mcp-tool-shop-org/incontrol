@@ -171,6 +171,12 @@ public class StateRecoveryFlowTests : IDisposable
     [Fact]
     public void Quarantine_FileThatCannotBeMoved_ReportsAFailureAndKeepsTheFile()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // POSIX rename moves open files without failing; mandatory file locks are Windows-only.
+            return;
+        }
+
         var path = WriteConversation("in use");
         using var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
@@ -207,6 +213,12 @@ public class StateRecoveryFlowTests : IDisposable
     [Fact]
     public async Task Apply_Delete_OfALockedFile_ReportsFailure()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // POSIX unlink deletes open files without failing; mandatory file locks are Windows-only.
+            return;
+        }
+
         var path = WriteConversation("locked");
         await using var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
@@ -430,6 +442,12 @@ public class StateRecoveryFlowTests : IDisposable
     [Fact]
     public async Task Reset_WhenAFileCannotBeDeleted_ReportsTheFailure()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // POSIX unlink deletes open files without failing; mandatory file locks are Windows-only.
+            return;
+        }
+
         Directory.CreateDirectory(DataPaths.Config);
         var locked = Path.Combine(DataPaths.Config, "settings.json");
         File.WriteAllText(locked, "{}");

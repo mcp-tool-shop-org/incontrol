@@ -11,6 +11,7 @@ public sealed class PluginHost : IDisposable, IAsyncDisposable
     private readonly Dictionary<string, LoadedPlugin> _plugins = new();
     private readonly IPluginSandbox _sandbox;
     private readonly IPluginAuditLog _auditLog;
+    private readonly PluginPermissionPolicy? _permissionPolicy;
     private readonly object _lock = new();
     private bool _disposed;
 
@@ -29,10 +30,14 @@ public sealed class PluginHost : IDisposable, IAsyncDisposable
     /// </summary>
     public event EventHandler<PluginErrorEventArgs>? PluginError;
 
-    public PluginHost(IPluginSandbox sandbox, IPluginAuditLog auditLog)
+    public PluginHost(
+        IPluginSandbox sandbox,
+        IPluginAuditLog auditLog,
+        PluginPermissionPolicy? permissionPolicy = null)
     {
         _sandbox = sandbox;
         _auditLog = auditLog;
+        _permissionPolicy = permissionPolicy ?? (sandbox as PluginSandbox)?.PermissionPolicy;
     }
 
     /// <summary>
@@ -79,6 +84,13 @@ public sealed class PluginHost : IDisposable, IAsyncDisposable
             return PluginLoadResult.Failed(
                 manifest.Id,
                 $"Invalid manifest: {string.Join(", ", validation.Errors)}");
+        }
+
+        if (IsBlockedByOperatorPolicy(manifest.Id))
+        {
+            const string reason = "Plugin is blocked by operator policy";
+            _auditLog.LogPluginError(manifest.Id, "Load blocked", reason);
+            return PluginLoadResult.Failed(manifest.Id, reason);
         }
 
         lock (_lock)
@@ -238,6 +250,13 @@ public sealed class PluginHost : IDisposable, IAsyncDisposable
                 "Plugin is disabled");
         }
 
+        if (IsBlockedByOperatorPolicy(pluginId))
+        {
+            const string reason = "Plugin is blocked by operator policy";
+            _auditLog.LogPluginError(pluginId, actionId, reason);
+            return PluginExecutionResult.Failed(pluginId, actionId, reason);
+        }
+
         var executionId = Guid.NewGuid();
         var startTime = DateTimeOffset.UtcNow;
 
@@ -307,6 +326,9 @@ public sealed class PluginHost : IDisposable, IAsyncDisposable
             }
         }
     }
+
+    private bool IsBlockedByOperatorPolicy(string pluginId) =>
+        _permissionPolicy?.GetPolicy(pluginId)?.TrustLevel == PluginTrustLevel.Blocked;
 
     public void Dispose()
     {

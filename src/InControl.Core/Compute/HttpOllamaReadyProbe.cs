@@ -4,7 +4,7 @@ namespace InControl.Core.Compute;
 /// GET <c>http://127.0.0.1:&lt;port&gt;/api/version</c>. Redirects are off.
 /// Any other host is refused before a request is sent.
 /// </summary>
-public sealed class HttpOllamaReadyProbe : IOllamaReadyProbe
+public sealed class HttpOllamaReadyProbe : IOllamaReadyProbe, IDisposable
 {
     private readonly HttpClient _http;
 
@@ -41,9 +41,15 @@ public sealed class HttpOllamaReadyProbe : IOllamaReadyProbe
 
             return OllamaVersion.Read(body);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
         {
             return null;
         }
     }
+
+    public void Dispose() => _http.Dispose();
 }

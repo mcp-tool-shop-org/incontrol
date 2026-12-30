@@ -27,7 +27,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -42,6 +42,7 @@ jobs:
   verify:
     name: Verify Release Conditions
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       should_sign: ${{ steps.check.outputs.should_sign }}
 
@@ -68,6 +69,7 @@ jobs:
   build:
     name: Build & Test
     runs-on: windows-latest
+    timeout-minutes: 30
     needs: verify
 
     outputs:
@@ -87,6 +89,8 @@ jobs:
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+          cache: true
+          cache-dependency-path: Directory.Packages.props
 
       - name: Extract Version
         id: version
@@ -246,6 +250,7 @@ jobs:
   sign-and-package:
     name: Sign & Package
     runs-on: windows-latest
+    timeout-minutes: 20
     needs: [verify, build]
     if: needs.verify.outputs.should_sign == 'true'
 
@@ -442,6 +447,7 @@ jobs:
   release:
     name: Create Release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: [build, sign-and-package]
     if: startsWith(github.ref, 'refs/tags/v')
 

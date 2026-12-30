@@ -292,15 +292,13 @@ public sealed class ChatService : IChatService
             await AwaitPromptSaveAsync(promptSaveTask, ct);
             promptSaveAwaited = true;
 
-            // A delete during the reply wins. Do not write the session back.
-            // SaveQuietly checks again under the write gate, so a delete during the save wins too.
-            if (_conversations.ContainsKey(conversationId))
+            // A delete during the reply wins. Update and persist atomically under the write gate
+            // so a concurrent delete can never be resurrected between checking and saving.
+            var assistantMessage = Message.Assistant(responseContent.ToString(), model);
+            var saved = await AppendAndSaveIfPresentQuietly(conversationId, assistantMessage);
+            if (saved is not null)
             {
-                var assistantMessage = Message.Assistant(responseContent.ToString(), model);
-                conversation = conversation.WithMessage(assistantMessage);
-                _conversations[conversationId] = conversation;
-                await SaveQuietly(conversation);
-                ConversationUpdated?.Invoke(this, new ConversationEventArgs { Conversation = conversation });
+                ConversationUpdated?.Invoke(this, new ConversationEventArgs { Conversation = saved });
             }
         }
         finally
@@ -486,6 +484,48 @@ public sealed class ChatService : IChatService
         {
             _logger.LogWarning(ex, "Failed to forget session notes for {Id}", conversationId);
         }
+    }
+
+    private async Task<Conversation?> AppendAndSaveIfPresentQuietly(
+        Guid conversationId,
+        Message message)
+    {
+        Conversation updated;
+        var failed = false;
+        await _writeGate.WaitAsync();
+        try
+        {
+            if (!_conversations.TryGetValue(conversationId, out var current))
+                return null;
+
+            updated = current.WithMessage(message);
+            _conversations[conversationId] = updated;
+
+            try
+            {
+                await _storage.SaveAsync(updated);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to persist conversation {Id}", conversationId);
+                failed = true;
+            }
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+
+        if (failed)
+        {
+            PersistenceFailed?.Invoke(this, new ConversationPersistenceFailedEventArgs
+            {
+                ConversationId = conversationId,
+                Operation = ConversationPersistenceOperation.Save
+            });
+        }
+
+        return updated;
     }
 
     /// <summary>

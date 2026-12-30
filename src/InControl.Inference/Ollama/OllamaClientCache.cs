@@ -8,16 +8,19 @@ namespace InControl.Inference.Ollama;
 /// uses the client. When the URL changes, new calls get a new client and the old one is disposed
 /// once its last lease is released, so a stream in flight is never cut by an endpoint change.
 /// </summary>
-internal sealed class OllamaClientCache
+internal sealed class OllamaClientCache : IDisposable
 {
     private readonly IOllamaEndpoint _endpoint;
+    private readonly EventHandler _onEndpointChanged;
     private readonly object _gate = new();
     private Entry? _current;
+    private bool _disposed;
 
     public OllamaClientCache(IOllamaEndpoint endpoint)
     {
         _endpoint = endpoint;
-        _endpoint.Changed += (_, _) => Refresh();
+        _onEndpointChanged = (_, _) => Refresh();
+        _endpoint.Changed += _onEndpointChanged;
     }
 
     public Lease Acquire()
@@ -25,6 +28,7 @@ internal sealed class OllamaClientCache
         var url = _endpoint.BaseUrl;
         lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_current is null || !string.Equals(_current.Url, url, StringComparison.Ordinal))
             {
                 Retire(_current);
@@ -33,6 +37,20 @@ internal sealed class OllamaClientCache
 
             _current.Leases++;
             return new Lease(this, _current);
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            _endpoint.Changed -= _onEndpointChanged;
+            Retire(_current);
+            _current = null;
         }
     }
 

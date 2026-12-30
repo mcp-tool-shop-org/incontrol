@@ -18,6 +18,7 @@ public class PluginSandboxBoundaryTests : IDisposable
     private readonly RecordingGateway _gateway = new();
     private readonly ConnectivityManager _connectivity;
     private readonly InMemoryPluginAuditLog _audit = new();
+    private readonly PluginPermissionPolicy _policy;
     private readonly PluginSandbox _sandbox;
 
     public PluginSandboxBoundaryTests()
@@ -28,7 +29,11 @@ public class PluginSandboxBoundaryTests : IDisposable
         Directory.CreateDirectory(_allowed);
         _settingsPath = Path.Combine(_root, "connectivity.json");
         _connectivity = new ConnectivityManager(_gateway, _settingsPath);
-        _sandbox = new PluginSandbox(_connectivity, _storage, _audit);
+        _policy = new PluginPermissionPolicy(Path.Combine(_root, "policy.json"));
+        _policy.SetTrustLevel("com.test.sandbox", PluginTrustLevel.Trusted);
+        _policy.SetTrustLevel("com.test.one", PluginTrustLevel.Trusted);
+        _policy.SetTrustLevel("com.test.two", PluginTrustLevel.Trusted);
+        _sandbox = new PluginSandbox(_connectivity, _storage, _audit, _policy);
     }
 
     public void Dispose()
@@ -277,7 +282,7 @@ public class PluginSandboxBoundaryTests : IDisposable
     [Fact]
     public async Task Files_WithoutAnAuditLog_StillEnforce()
     {
-        var quiet = new PluginSandbox(_connectivity, _storage);
+        var quiet = new PluginSandbox(_connectivity, _storage, auditLog: null, permissionPolicy: _policy);
         using var context = quiet.CreateContext(Manifest(permissions: Perm(PermissionType.File, PermissionAccess.Read, _allowed)));
 
         (await context.Files.ReadAsync(Path.Combine(_root, "secret.txt"))).Success.Should().BeFalse();

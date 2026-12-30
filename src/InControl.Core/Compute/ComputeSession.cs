@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace InControl.Core.Compute;
 
 /// <summary>
@@ -153,54 +155,66 @@ public sealed class ComputeSession : IOllamaEndpoint, IAsyncDisposable
         {
             session = await _sessions.OpenAsync(endpoint, localPort, directory, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or ArgumentException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or ArgumentException or Win32Exception)
         {
             return ComputeConnectResult.Fail(Redact(ex.Message, endpoint.IdentityFile));
         }
 
-        var deadline = DateTime.UtcNow + _connectTimeout;
-        var sawTcp = false;
-        while (DateTime.UtcNow < deadline)
+        var adopted = false;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (session.HasExited)
+            var deadline = DateTime.UtcNow + _connectTimeout;
+            var sawTcp = false;
+            while (DateTime.UtcNow < deadline)
             {
-                var message = WithHostKeyHint(Redact(session.StandardError, endpoint.IdentityFile));
-                await session.DisposeAsync().ConfigureAwait(false);
-                return ComputeConnectResult.Fail(message);
-            }
-
-            if (await _probe.CanConnectAsync("127.0.0.1", localPort, cancellationToken).ConfigureAwait(false))
-            {
-                sawTcp = true;
-                var version = OllamaVersion.Clean(await _ready.VersionAsync(
-                    $"http://127.0.0.1:{localPort}",
-                    cancellationToken).ConfigureAwait(false));
-                if (version is not null)
+                cancellationToken.ThrowIfCancellationRequested();
+                if (session.HasExited)
                 {
-                    if (!await SwapAsync(session, localPort, endpoint, version).ConfigureAwait(false))
-                    {
-                        return ComputeConnectResult.Fail(
-                            IsOffline ? ComputeNotice.OfflineBlocksRental : ComputeNotice.SshExited);
-                    }
-
-                    var message = ComputeNotice.TunnelUp(endpoint.DisplayName, endpoint.Host)
-                        + " "
-                        + ComputeNotice.OllamaAnswered(version);
-                    if (inspection.VastProxyWarning)
-                    {
-                        message = inspection.Warning + " " + message;
-                    }
-
-                    return ComputeConnectResult.Ok(message);
+                    var message = WithHostKeyHint(Redact(session.StandardError, endpoint.IdentityFile));
+                    return ComputeConnectResult.Fail(message);
                 }
+
+                if (await _probe.CanConnectAsync("127.0.0.1", localPort, cancellationToken).ConfigureAwait(false))
+                {
+                    sawTcp = true;
+                    var version = OllamaVersion.Clean(await _ready.VersionAsync(
+                        $"http://127.0.0.1:{localPort}",
+                        cancellationToken).ConfigureAwait(false));
+                    if (version is not null)
+                    {
+                        var swapped = await SwapAsync(session, localPort, endpoint, version).ConfigureAwait(false);
+                        // SwapAsync always either adopts or disposes the session.
+                        adopted = true;
+                        if (!swapped)
+                        {
+                            return ComputeConnectResult.Fail(
+                                IsOffline ? ComputeNotice.OfflineBlocksRental : ComputeNotice.SshExited);
+                        }
+
+                        var message = ComputeNotice.TunnelUp(endpoint.DisplayName, endpoint.Host)
+                            + " "
+                            + ComputeNotice.OllamaAnswered(version);
+                        if (inspection.VastProxyWarning)
+                        {
+                            message = inspection.Warning + " " + message;
+                        }
+
+                        return ComputeConnectResult.Ok(message);
+                    }
+                }
+
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
             }
 
-            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            return ComputeConnectResult.Fail(sawTcp ? ComputeNotice.TunnelNotOllama : ComputeNotice.TunnelTimedOut);
         }
-
-        await session.DisposeAsync().ConfigureAwait(false);
-        return ComputeConnectResult.Fail(sawTcp ? ComputeNotice.TunnelNotOllama : ComputeNotice.TunnelTimedOut);
+        finally
+        {
+            if (!adopted)
+            {
+                await session.DisposeAsync().ConfigureAwait(false);
+            }
+        }
     }
 
     public Task UseThisPcAsync() => UseThisPcAsync(ComputeNotice.OnThisPc);
@@ -375,6 +389,18 @@ public sealed class ComputeSession : IOllamaEndpoint, IAsyncDisposable
 
         session.Exited -= OnSessionExited;
         Changed?.Invoke(this, EventArgs.Empty);
-        _ = session.DisposeAsync();
+        _ = DisposeSessionSafelyAsync(session);
+    }
+
+    private static async Task DisposeSessionSafelyAsync(ISshSession session)
+    {
+        try
+        {
+            await session.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"SSH session disposal after exit failed: {ex.Message}");
+        }
     }
 }

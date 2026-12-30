@@ -63,22 +63,36 @@ public sealed class AudioGraphPlayer : IAudioPlayer
             throw new InvalidOperationException(
                 $"Failed to create AudioGraph: {result.Status} - {result.ExtendedError?.Message}");
 
-        _audioGraph = result.Graph;
+        var graph = result.Graph;
+        AudioDeviceOutputNode? outputNode = null;
+        try
+        {
+            var outputResult = await graph.CreateDeviceOutputNodeAsync();
+            if (outputResult.Status != AudioDeviceNodeCreationStatus.Success)
+                throw new InvalidOperationException(
+                    $"Failed to create output node: {outputResult.Status} - {outputResult.ExtendedError?.Message}");
 
-        var outputResult = await _audioGraph.CreateDeviceOutputNodeAsync();
-        if (outputResult.Status != AudioDeviceNodeCreationStatus.Success)
-            throw new InvalidOperationException(
-                $"Failed to create output node: {outputResult.Status} - {outputResult.ExtendedError?.Message}");
+            outputNode = outputResult.DeviceOutputNode;
 
-        _outputNode = outputResult.DeviceOutputNode;
+            var encoding = AudioEncodingProperties.CreatePcm(
+                (uint)sampleRate,
+                (uint)channels,
+                (uint)bitsPerSample);
 
-        var encoding = AudioEncodingProperties.CreatePcm(
-            (uint)sampleRate,
-            (uint)channels,
-            (uint)bitsPerSample);
+            var inputNode = graph.CreateFrameInputNode(encoding);
+            inputNode.AddOutgoingConnection(outputNode);
 
-        _inputNode = _audioGraph.CreateFrameInputNode(encoding);
-        _inputNode.AddOutgoingConnection(_outputNode);
+            _audioGraph = graph;
+            _outputNode = outputNode;
+            _inputNode = inputNode;
+            graph = null;
+            outputNode = null;
+        }
+        finally
+        {
+            outputNode?.Dispose();
+            graph?.Dispose();
+        }
 
         _audioGraph.QuantumStarted += OnQuantumStarted;
         _audioGraph.Start();

@@ -1,6 +1,6 @@
-import type { SiteConfig } from '@mcptoolshop/site-theme';
+import type { DefaultSiteConfig } from '@mcptoolshop/site-theme';
 
-export const config: SiteConfig = {
+export const config: DefaultSiteConfig = {
   title: 'InControl',
   description: 'Ollama chat for Windows. On this PC by default, or a GPU you rented, over SSH.',
   logoBadge: 'IC',

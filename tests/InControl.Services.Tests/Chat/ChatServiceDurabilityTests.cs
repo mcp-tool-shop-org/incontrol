@@ -222,6 +222,21 @@ public class ChatServiceDurabilityTests
     }
 
     [Fact]
+    public async Task Send_WhenAnswerSaveFailsWithoutPersistenceSubscriber_RaisesConversationUpdatedWithoutThrowing()
+    {
+        var storage = new ScriptedStorage();
+        var chat = NewChat(storage);
+        var session = await chat.CreateConversationAsync(model: "fake");
+        var updatedCount = 0;
+        chat.ConversationUpdated += (_, _) => updatedCount++;
+
+        storage.ThrowOnSave = true;
+        await Drain(chat.SendMessageAsync(session.Id, "Hello"));
+
+        updatedCount.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
     public async Task EnsureLoaded_AfterACancelledLoad_LoadsOnTheNextCall()
     {
         var storage = new ScriptedStorage { CancelFirstLoad = true };

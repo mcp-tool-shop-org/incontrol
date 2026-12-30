@@ -228,4 +228,29 @@ public class DataPathsTests
         Path.IsPathRooted(DataPaths.Temp).Should().BeTrue();
         Path.IsPathRooted(DataPaths.Support).Should().BeTrue();
     }
+
+    [Fact]
+    public void BuildPaths_FallsBackToRootedPathsWhenSpecialFoldersEmpty()
+    {
+        var fallbackBoth = DataPaths.BuildPaths(string.Empty, string.Empty);
+        Path.IsPathRooted(fallbackBoth.AppDataRoot).Should().BeTrue();
+        Path.IsPathRooted(fallbackBoth.Exports).Should().BeTrue();
+        InControl.Core.Security.PathBoundary.IsInside(fallbackBoth.Exports, fallbackBoth.AppDataRoot).Should().BeFalse();
+
+        var customBase = Path.Combine(Path.GetTempPath(), "incontrol-custom-base");
+        var fallbackDocsOnly = DataPaths.BuildPaths(customBase, null);
+        fallbackDocsOnly.AppDataRoot.Should().Be(Path.Combine(customBase, "InControl"));
+        fallbackDocsOnly.Exports.Should().Be(Path.Combine(customBase, "Documents", "InControl", "exports"));
+
+        // Ensure fallback Exports stays disjoint from AppDataRoot so sibling-prefix paths
+        // extending Exports cannot accidentally fall under AppDataRoot.
+        var exportSibling = ExtendRootBeforeSeparator(fallbackDocsOnly.Exports);
+        InControl.Core.Security.PathBoundary.IsInside(exportSibling, fallbackDocsOnly.AppDataRoot).Should().BeFalse();
+        InControl.Core.Security.PathBoundary.IsInside(exportSibling, fallbackDocsOnly.Exports).Should().BeFalse();
+
+        var customDocs = Path.Combine(Path.GetTempPath(), "incontrol-custom-docs");
+        var explicitBoth = DataPaths.BuildPaths(customBase, customDocs);
+        explicitBoth.AppDataRoot.Should().Be(Path.Combine(customBase, "InControl"));
+        explicitBoth.Exports.Should().Be(Path.Combine(customDocs, "InControl", "exports"));
+    }
 }

@@ -30,6 +30,14 @@ public sealed class PluginPermissionPolicy
     }
 
     /// <summary>
+    /// Creates an in-memory fail-closed permission policy without reading or writing disk.
+    /// </summary>
+    internal PluginPermissionPolicy()
+    {
+        _policyPath = string.Empty;
+    }
+
+    /// <summary>
     /// Gets the policy for a plugin.
     /// </summary>
     public PluginPolicyRecord? GetPolicy(string pluginId)
@@ -56,31 +64,41 @@ public sealed class PluginPermissionPolicy
                 return PermissionCheckResult.NotConfigured;
             }
 
-            // Check if plugin is trusted
+            // Check if plugin is blocked
             if (policy.TrustLevel == PluginTrustLevel.Blocked)
             {
                 return PermissionCheckResult.Denied("Plugin is blocked");
             }
 
-            // Find matching permission rule
-            var rule = policy.PermissionRules.FirstOrDefault(r =>
+            // Collect matching permission rules and evaluate with deny-first precedence.
+            var matchingRules = policy.PermissionRules.Where(r =>
                 r.Type == type &&
                 r.Access == access &&
-                (scope == null || r.Scope == null || MatchesScope(type, scope, r.Scope)));
+                (scope == null || r.Scope == null || MatchesScope(type, scope, r.Scope))).ToList();
 
-            if (rule == null)
+            if (matchingRules.Count == 0)
             {
-                return PermissionCheckResult.NotConfigured;
+                return policy.TrustLevel == PluginTrustLevel.Trusted
+                    ? PermissionCheckResult.Allowed
+                    : PermissionCheckResult.NotConfigured;
             }
 
-            return rule.Decision switch
+            if (matchingRules.Any(r => r.Decision == PermissionDecision.Deny))
             {
-                PermissionDecision.Allow => PermissionCheckResult.Allowed,
-                PermissionDecision.Deny => PermissionCheckResult.Denied("Permission denied by policy"),
-                PermissionDecision.AskOnce => PermissionCheckResult.RequiresConsent,
-                PermissionDecision.AskAlways => PermissionCheckResult.RequiresConsent,
-                _ => PermissionCheckResult.NotConfigured
-            };
+                return PermissionCheckResult.Denied("Permission denied by policy");
+            }
+
+            if (matchingRules.Any(r => r.Decision is PermissionDecision.AskOnce or PermissionDecision.AskAlways))
+            {
+                return PermissionCheckResult.RequiresConsent;
+            }
+
+            if (matchingRules.Any(r => r.Decision == PermissionDecision.Allow))
+            {
+                return PermissionCheckResult.Allowed;
+            }
+
+            return PermissionCheckResult.NotConfigured;
         }
     }
 
@@ -252,7 +270,7 @@ public sealed class PluginPermissionPolicy
         {
             _policies.Clear();
 
-            if (!File.Exists(_policyPath))
+            if (string.IsNullOrWhiteSpace(_policyPath) || !File.Exists(_policyPath))
                 return;
 
             try
@@ -277,6 +295,9 @@ public sealed class PluginPermissionPolicy
 
     private void SavePolicies()
     {
+        if (string.IsNullOrWhiteSpace(_policyPath))
+            return;
+
         try
         {
             var directory = Path.GetDirectoryName(_policyPath);
