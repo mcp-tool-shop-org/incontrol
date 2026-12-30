@@ -35,6 +35,17 @@ public sealed class FallbackVoiceServiceTests : IDisposable
     }
 
     [Fact]
+    public void FallbackVoiceService_NullConstructorArguments_ThrowArgumentNullException()
+    {
+        var voice = new FakeVoiceService();
+        var logger = NullLogger<FallbackVoiceService>.Instance;
+
+        ((Action)(() => _ = new FallbackVoiceService(null!, voice, logger))).Should().Throw<ArgumentNullException>();
+        ((Action)(() => _ = new FallbackVoiceService(voice, null!, logger))).Should().Throw<ArgumentNullException>();
+        ((Action)(() => _ = new FallbackVoiceService(voice, voice, null!))).Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
     public async Task FallbackVoiceService_UsesPrimaryWhenConnected_AndBubblesEvents()
     {
         var primary = new FakeVoiceService { ConnectSucceeds = true, Voices = ["af_heart"] };
@@ -238,6 +249,10 @@ public sealed class FallbackVoiceServiceTests : IDisposable
         searchResult.Should().Contain("Offline mode");
         pageResult.Should().Contain("Offline mode");
         httpCalls.Should().Be(0);
+
+        // Default isOffline=null constructs cleanly without blocking online use.
+        using var defaultOnlineTools = new WebTools(NullLogger<WebTools>.Instance, isOffline: null);
+        defaultOnlineTools.Should().NotBeNull();
     }
 
     private sealed class FakeVoiceService : IVoiceService

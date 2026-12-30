@@ -62,41 +62,29 @@ public sealed class OpenSshSessionFactory : ISshSessionFactory
             process.StartInfo.ArgumentList.Add(argument);
         }
 
-        var started = false;
         try
         {
-            started = process.Start();
-            if (!started)
+            if (!process.Start())
             {
                 throw new InvalidOperationException("Could not start ssh.");
             }
-
-            return new OpenSshSession(process, _stderrDrainTimeout);
         }
         catch
         {
-            if (started)
-            {
-                try
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
-                {
-                    // Process already exited during failed startup cleanup.
-                }
-            }
-
             process.Dispose();
             throw;
         }
+
+        return new OpenSshSession(process, _stderrDrainTimeout);
     }
 
-    internal static string ResolveSsh()
+    internal static string ResolveSsh() => ResolveSsh(Environment.SystemDirectory);
+
+    internal static string ResolveSsh(string systemDirectory)
     {
-        if (OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows() && !string.IsNullOrEmpty(systemDirectory))
         {
-            var windows = Path.Combine(Environment.SystemDirectory, "OpenSSH", "ssh.exe");
+            var windows = Path.Combine(systemDirectory, "OpenSSH", "ssh.exe");
             if (File.Exists(windows))
             {
                 return windows;

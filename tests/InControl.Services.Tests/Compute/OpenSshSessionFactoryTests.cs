@@ -127,6 +127,29 @@ public sealed class OpenSshSessionFactoryTests : IDisposable
         var factory = new OpenSshSessionFactory();
         factory.Should().NotBeNull();
         OpenSshSessionFactory.ResolveSsh().Should().NotBeNullOrWhiteSpace();
+        OpenSshSessionFactory.ResolveSsh(string.Empty).Should().Be("ssh");
+        OpenSshSessionFactory.ResolveSsh(Path.Combine(_root, "no-openssh-here")).Should().Be("ssh");
+
+        var nullResolver = () => new OpenSshSessionFactory(null!);
+        nullResolver.Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public async Task OpenAsync_ZeroStderrDrainTimeout_HandlesPumpTimeoutAndProcessDisposeCleanly()
+    {
+        var (shell, args) = OperatingSystem.IsWindows()
+            ? ("cmd.exe", (IReadOnlyList<string>)["/c", "ping -n 30 127.0.0.1 >nul"])
+            : ("/bin/sh", (IReadOnlyList<string>)["-c", "sleep 30"]);
+
+        var factory = new OpenSshSessionFactory(
+            () => shell,
+            _ => args,
+            stderrDrainTimeout: TimeSpan.Zero);
+
+        var session = await factory.OpenAsync(Endpoint(), 18080, Path.Combine(_root, "zero-drain-cfg"), CancellationToken.None);
+
+        await session.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        session.HasExited.Should().BeTrue();
     }
 
     private sealed class StubTcpProbe : ITcpProbe

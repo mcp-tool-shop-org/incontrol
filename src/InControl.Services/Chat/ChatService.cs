@@ -488,12 +488,11 @@ public sealed class ChatService : IChatService
 
     private async Task<Conversation?> AppendAndSaveIfPresentQuietly(
         Guid conversationId,
-        Message message,
-        CancellationToken ct = default)
+        Message message)
     {
         Conversation updated;
         var failed = false;
-        await _writeGate.WaitAsync(ct);
+        await _writeGate.WaitAsync();
         try
         {
             if (!_conversations.TryGetValue(conversationId, out var current))
@@ -504,11 +503,7 @@ public sealed class ChatService : IChatService
 
             try
             {
-                await _storage.SaveAsync(updated, ct);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
+                await _storage.SaveAsync(updated);
             }
             catch (Exception ex)
             {

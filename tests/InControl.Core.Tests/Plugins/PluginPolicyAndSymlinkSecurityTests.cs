@@ -145,6 +145,13 @@ public sealed class PluginPolicyAndSymlinkSecurityTests : IDisposable
         var consent = _policy.CheckPermission(pluginId, PermissionType.Network, PermissionAccess.Write, "https://api.example.com/v1");
         consent.IsAllowed.Should().BeFalse();
         consent.RequiresOperatorConsent.Should().BeTrue();
+
+        // Unknown enum decision falls back cleanly to NotConfigured.
+        _policy.AddPermissionRule(pluginId,
+            new PermissionRule(PermissionType.Memory, PermissionAccess.Read, null, (PermissionDecision)99));
+        var unknownDecision = _policy.CheckPermission(pluginId, PermissionType.Memory, PermissionAccess.Read);
+        unknownDecision.IsAllowed.Should().BeFalse();
+        unknownDecision.RequiresOperatorConsent.Should().BeFalse();
     }
 
     #endregion
@@ -248,6 +255,70 @@ public sealed class PluginPolicyAndSymlinkSecurityTests : IDisposable
         var write = await context.Files.WriteAsync(file, "mutated");
         write.Success.Should().BeFalse();
         (await File.ReadAllTextAsync(file)).Should().Be("allowed-content");
+    }
+
+    [Fact]
+    public async Task Sandbox_WithNullAuditLog_ExercisesAllFileAndNetworkPathsCleanly()
+    {
+        const string trustedId = "com.test.null-audit-trusted";
+        const string deniedId = "com.test.null-audit-denied";
+        _policy.SetTrustLevel(trustedId, PluginTrustLevel.Trusted);
+        _policy.AddPermissionRule(deniedId, new PermissionRule(PermissionType.File, PermissionAccess.Read, _allowed, PermissionDecision.Deny));
+        _policy.AddPermissionRule(deniedId, new PermissionRule(PermissionType.File, PermissionAccess.Write, _allowed, PermissionDecision.Deny));
+        _policy.AddPermissionRule(deniedId, new PermissionRule(PermissionType.Network, PermissionAccess.Read, "https://api.example.com", PermissionDecision.AskAlways));
+
+        var limits = new PluginFileLimits(MaxReadBytes: 8, MaxWriteBytes: 8);
+        var sandbox = new PluginSandbox(_connectivity, _storage, auditLog: null, permissionPolicy: _policy, fileLimits: limits);
+
+        var okFile = Path.Combine(_allowed, "ok.txt");
+        var bigFile = Path.Combine(_allowed, "big.txt");
+        await File.WriteAllTextAsync(okFile, "1234", new UTF8Encoding(false));
+        await File.WriteAllTextAsync(bigFile, "123456789", new UTF8Encoding(false));
+
+        // 1. Trusted plugin with null audit log: success, escaping, oversized, missing/IO error, and drive-root scope.
+        using var trustedCtx = sandbox.CreateContext(Manifest(
+            trustedId,
+            Perm(PermissionType.File, PermissionAccess.Read, _allowed),
+            Perm(PermissionType.File, PermissionAccess.Write, _allowed),
+            Perm(PermissionType.Network, PermissionAccess.Read, "https://api.example.com")));
+
+        (await trustedCtx.Files.ReadAsync(okFile)).Success.Should().BeTrue();
+        (await trustedCtx.Files.ReadAsync(bigFile)).Success.Should().BeFalse();
+        (await trustedCtx.Files.ReadAsync(Path.Combine(_allowed, "does-not-exist.txt"))).Success.Should().BeFalse();
+        (await trustedCtx.Files.ReadAsync(Path.Combine(_outside, "escape.txt"))).Success.Should().BeFalse();
+        (await trustedCtx.Files.ReadAsync("bad\0path")).Success.Should().BeFalse();
+
+        (await trustedCtx.Files.WriteAsync(Path.Combine(_allowed, "small.txt"), "ok")).Success.Should().BeTrue();
+        (await trustedCtx.Files.WriteAsync(Path.Combine(_allowed, "too-big.txt"), "123456789")).Success.Should().BeFalse();
+        (await trustedCtx.Files.WriteAsync(Path.Combine(_allowed, "no-such-dir", "fail.txt"), "ok")).Success.Should().BeFalse();
+        (await trustedCtx.Files.WriteAsync(Path.Combine(_outside, "escape.txt"), "ok")).Success.Should().BeFalse();
+        (await trustedCtx.Files.WriteAsync("bad\0path", "ok")).Success.Should().BeFalse();
+
+        (await trustedCtx.Files.ListAsync(_allowed)).Success.Should().BeTrue();
+        (await trustedCtx.Files.ListAsync(Path.Combine(_allowed, "no-such-dir"))).Success.Should().BeFalse();
+        (await trustedCtx.Files.ListAsync(_outside)).Success.Should().BeFalse();
+        (await trustedCtx.Files.ListAsync("bad\0path")).Success.Should().BeFalse();
+
+        (await trustedCtx.Network.RequestAsync("https://api.example.com/v1", "GET", null, "fetch")).Success.Should().BeTrue();
+
+        // 2. Denied/consent plugin with null audit log.
+        using var deniedCtx = sandbox.CreateContext(Manifest(
+            deniedId,
+            Perm(PermissionType.File, PermissionAccess.Read, _allowed),
+            Perm(PermissionType.File, PermissionAccess.Write, _allowed),
+            Perm(PermissionType.Network, PermissionAccess.Read, "https://api.example.com")));
+
+        (await deniedCtx.Files.ReadAsync(okFile)).Success.Should().BeFalse();
+        (await deniedCtx.Files.WriteAsync(okFile, "no")).Success.Should().BeFalse();
+        (await deniedCtx.Files.ListAsync(_allowed)).Success.Should().BeFalse();
+        (await deniedCtx.Network.RequestAsync("https://api.example.com/v1", "GET", null, "fetch")).Success.Should().BeFalse();
+
+        // 3. Drive-root scope exercises root path trimming and trailing-separator preservation.
+        var driveRoot = Path.GetPathRoot(_allowed)!;
+        using var rootScopeCtx = sandbox.CreateContext(Manifest(
+            trustedId,
+            Perm(PermissionType.File, PermissionAccess.Read, driveRoot)));
+        rootScopeCtx.Files.IsPathPermitted(okFile, PermissionAccess.Read).Should().BeTrue();
     }
 
     #endregion
@@ -418,6 +489,48 @@ public sealed class PluginPolicyAndSymlinkSecurityTests : IDisposable
         (await File.ReadAllTextAsync(outsideSecret)).Should().Be("secret-value");
     }
 
+    [Fact]
+    public void PathBoundary_BrokenDirectoryLinkAndLinkLoop_FailClosedOnAllPlatforms()
+    {
+        // Null byte fails canonical resolution cleanly.
+        PathBoundary.IsInside("safe\0escape", _allowed).Should().BeFalse();
+
+        // Broken directory junction / symlink (target removed after creation) fails closed without admin rights.
+        var disappearingTarget = Path.Combine(_allowed, "will-be-deleted");
+        Directory.CreateDirectory(disappearingTarget);
+        var brokenDirLink = Path.Combine(_allowed, "dangling-dir");
+        CreateDirectoryLinkOrJunction(brokenDirLink, disappearingTarget);
+        Directory.Delete(disappearingTarget);
+
+        PathBoundary.IsInside(brokenDirLink, _allowed).Should().BeFalse();
+        PathBoundary.IsInside(Path.Combine(brokenDirLink, "child.txt"), _allowed).Should().BeFalse();
+
+        // Direct mutual directory link cycle triggers OS link-loop resolution failure (IOException -> fail closed).
+        var cycle1 = Path.Combine(_allowed, "cycle1");
+        var cycle2 = Path.Combine(_allowed, "cycle2");
+        CreateDirectoryLinkOrJunction(cycle1, cycle2);
+        CreateDirectoryLinkOrJunction(cycle2, cycle1);
+
+        PathBoundary.IsInside(cycle1, _allowed).Should().BeFalse();
+        PathBoundary.IsInside(Path.Combine(cycle1, "child.txt"), _allowed).Should().BeFalse();
+
+        // Deep chain of directory links exceeding MaxLinkResolutions (32) also fails closed.
+        var dirA = Path.Combine(_allowed, "loopA");
+        var dirB = Path.Combine(_allowed, "loopB");
+        Directory.CreateDirectory(dirA);
+        Directory.CreateDirectory(dirB);
+        CreateDirectoryLinkOrJunction(Path.Combine(dirA, "toB"), dirB);
+        CreateDirectoryLinkOrJunction(Path.Combine(dirB, "toA"), dirA);
+
+        var deepChain = dirA;
+        for (var i = 0; i < 20; i++)
+        {
+            deepChain = Path.Combine(deepChain, "toB", "toA");
+        }
+
+        PathBoundary.IsInside(Path.Combine(deepChain, "file.txt"), _allowed).Should().BeFalse();
+    }
+
     private static void CreateDirectoryLinkOrJunction(string linkPath, string targetPath)
     {
         if (OperatingSystem.IsWindows())
@@ -465,21 +578,31 @@ public sealed class PluginPolicyAndSymlinkSecurityTests : IDisposable
     {
         try
         {
-            // Remove reparse points first without recursing into their targets.
-            foreach (var dir in Directory.GetDirectories(path, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
-            {
-                var attrs = File.GetAttributes(dir);
-                if ((attrs & FileAttributes.ReparsePoint) != 0)
-                {
-                    Directory.Delete(dir, recursive: false);
-                }
-            }
-
+            RemoveReparsePointsRecursively(path);
             Directory.Delete(path, recursive: true);
         }
         catch
         {
             // Best-effort temp cleanup.
+        }
+    }
+
+    private static void RemoveReparsePointsRecursively(string current)
+    {
+        foreach (var entry in Directory.GetFileSystemEntries(current))
+        {
+            var attrs = File.GetAttributes(entry);
+            if ((attrs & FileAttributes.ReparsePoint) != 0)
+            {
+                if ((attrs & FileAttributes.Directory) != 0)
+                    Directory.Delete(entry, recursive: false);
+                else
+                    File.Delete(entry);
+            }
+            else if ((attrs & FileAttributes.Directory) != 0)
+            {
+                RemoveReparsePointsRecursively(entry);
+            }
         }
     }
 

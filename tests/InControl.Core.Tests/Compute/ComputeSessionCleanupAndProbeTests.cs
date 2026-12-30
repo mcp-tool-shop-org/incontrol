@@ -153,6 +153,94 @@ public sealed class ComputeSessionCleanupAndProbeTests : IDisposable
         sshSession.DisposeCount.Should().Be(1);
     }
 
+    [Fact]
+    public async Task ConnectAsync_SessionExitsOrGoesOfflineBeforeSwap_ReturnsAppropriateNoticeAndDisposes()
+    {
+        // Case 1: Session exits right before SwapAsync (while online) -> ComputeNotice.SshExited
+        var exitingSession = new CountingSshSession();
+        var exitCompute = new ComputeSession(
+            "http://127.0.0.1:11434",
+            new ScriptedFactory(_ => Task.FromResult<ISshSession>(exitingSession)),
+            new ScriptedTcpProbe((_, _, _) => Task.FromResult(true)),
+            _root,
+            reservePort: () => 18081,
+            connectTimeout: TimeSpan.FromSeconds(5),
+            ready: new ScriptedReadyProbe((_, _) =>
+            {
+                exitingSession.HasExited = true;
+                return Task.FromResult<string?>("0.35.0");
+            }));
+
+        var exitedResult = await exitCompute.ConnectAsync(Endpoint(CreateKeyFile()));
+        exitedResult.Connected.Should().BeFalse();
+        exitedResult.Message.Should().Be(ComputeNotice.SshExited);
+        exitingSession.DisposeCount.Should().Be(1);
+
+        // Case 2: App toggles offline right before SwapAsync -> ComputeNotice.OfflineBlocksRental
+        var offlineSession = new CountingSshSession();
+        ComputeSession? offlineCompute = null;
+        offlineCompute = new ComputeSession(
+            "http://127.0.0.1:11434",
+            new ScriptedFactory(_ => Task.FromResult<ISshSession>(offlineSession)),
+            new ScriptedTcpProbe((_, _, _) => Task.FromResult(true)),
+            _root,
+            reservePort: () => 18082,
+            connectTimeout: TimeSpan.FromSeconds(5),
+            ready: new ScriptedReadyProbe(async (_, _) =>
+            {
+                await offlineCompute!.SetOfflineAsync(true);
+                return "0.35.0";
+            }));
+
+        var offlineResult = await offlineCompute.ConnectAsync(Endpoint(CreateKeyFile()));
+        offlineResult.Connected.Should().BeFalse();
+        offlineResult.Message.Should().Be(ComputeNotice.OfflineBlocksRental);
+        offlineSession.DisposeCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ConnectAsync_VastProxyEndpoint_IncludesWarning_AndTcpNeverAnswers_ReturnsTunnelTimedOut()
+    {
+        var vastSession = new CountingSshSession();
+        await using var vastCompute = new ComputeSession(
+            "http://127.0.0.1:11434",
+            new ScriptedFactory(_ => Task.FromResult<ISshSession>(vastSession)),
+            new ScriptedTcpProbe((_, _, _) => Task.FromResult(true)),
+            _root,
+            reservePort: () => 18083,
+            connectTimeout: TimeSpan.FromSeconds(5),
+            ready: new ScriptedReadyProbe((_, _) => Task.FromResult<string?>("0.35.0")));
+
+        var vastEndpoint = new SshEndpoint
+        {
+            DisplayName = "vast-proxy",
+            User = "root",
+            Host = "ssh5.vast.ai",
+            SshPort = 2281,
+            IdentityFile = CreateKeyFile()
+        };
+
+        var ok = await vastCompute.ConnectAsync(vastEndpoint);
+        ok.Connected.Should().BeTrue();
+        ok.Message.Should().Contain("Vast");
+
+        // Timeout with sawTcp == false -> TunnelTimedOut
+        var timedOutSession = new CountingSshSession();
+        await using var timeoutCompute = new ComputeSession(
+            "http://127.0.0.1:11434",
+            new ScriptedFactory(_ => Task.FromResult<ISshSession>(timedOutSession)),
+            new ScriptedTcpProbe((_, _, _) => Task.FromResult(false)),
+            _root,
+            reservePort: () => 18084,
+            connectTimeout: TimeSpan.FromMilliseconds(80),
+            ready: new ScriptedReadyProbe((_, _) => Task.FromResult<string?>("0.35.0")));
+
+        var timedOut = await timeoutCompute.ConnectAsync(Endpoint(CreateKeyFile()));
+        timedOut.Connected.Should().BeFalse();
+        timedOut.Message.Should().Be(ComputeNotice.TunnelTimedOut);
+        timedOutSession.DisposeCount.Should().Be(1);
+    }
+
     #endregion
 
     #region LoopbackTcpProbe
@@ -279,6 +367,20 @@ public sealed class ComputeSessionCleanupAndProbeTests : IDisposable
 
         OfflineHttpMessageHandler.IsLoopbackRequest(null).Should().BeFalse();
         OfflineHttpMessageHandler.IsLoopbackRequest(new Uri("/relative", UriKind.Relative)).Should().BeFalse();
+        OfflineHttpMessageHandler.IsLoopbackRequest(new Uri("https://93.184.216.34/api")).Should().BeFalse();
+
+        // Guard and default-inner-handler branches.
+        var nullPredicate = () => new OfflineHttpMessageHandler(null!);
+        nullPredicate.Should().Throw<ArgumentNullException>();
+
+        using var defaultInner = new OfflineHttpMessageHandler(() => true);
+        using var defaultClient = new HttpClient(defaultInner);
+        var blockedWithDefaultInner = async () => await defaultClient.GetAsync("https://example.com");
+        await blockedWithDefaultInner.Should().ThrowAsync<OfflineModeException>();
+
+        var nullUriEx = new OfflineModeException(null);
+        nullUriEx.BlockedUri.Should().BeNull();
+        nullUriEx.Message.Should().Contain("outbound network requests");
     }
 
     #endregion

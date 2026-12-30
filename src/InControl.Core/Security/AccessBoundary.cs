@@ -133,9 +133,6 @@ internal static class PathBoundary
     private static bool TryResolveSegments(string fullPath, int remainingRedirects, out string canonicalPath)
     {
         canonicalPath = string.Empty;
-        if (remainingRedirects < 0)
-            return false;
-
         var pathRoot = Path.GetPathRoot(fullPath);
         if (string.IsNullOrEmpty(pathRoot))
             return false;
@@ -224,13 +221,6 @@ internal static class PathBoundary
                 isLink = true;
                 linkTarget = Path.GetFullPath(resolved.FullName);
                 return true;
-            }
-
-            if (!string.IsNullOrWhiteSpace(info.LinkTarget))
-            {
-                isLink = true;
-                var parent = Path.GetDirectoryName(segmentPath) ?? string.Empty;
-                linkTarget = Path.GetFullPath(info.LinkTarget, parent);
             }
 
             return true;

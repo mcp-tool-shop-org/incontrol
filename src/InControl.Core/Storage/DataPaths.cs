@@ -280,7 +280,7 @@ public static class DataPaths
             ? Path.GetTempPath()
             : localAppData;
         var resolvedDocuments = string.IsNullOrWhiteSpace(documents)
-            ? resolvedLocalAppData
+            ? Path.Combine(resolvedLocalAppData, "Documents")
             : documents;
 
         var appDataRoot = Path.Combine(resolvedLocalAppData, "InControl");
