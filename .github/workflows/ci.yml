@@ -3,13 +3,22 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ['**/*.md', 'docs/**']
   pull_request:
-    paths-ignore: ['**/*.md', 'docs/**']
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Optional git ref to check out'
+        required: false
+        type: string
+        default: ''
+      skip_coverage_upload:
+        description: 'Skip uploading coverage artifacts to Codecov'
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -18,48 +27,189 @@ concurrency:
 jobs:
   test:
     runs-on: windows-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 9.0.x
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Restore solution
+        run: dotnet restore InControl.sln
+      - name: Build InControl.App (unpackaged Release)
+        run: |
+          dotnet build src/InControl.App/InControl.App.csproj --configuration Release --nologo -p:Platform=x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -warnaserror
+      - name: Build InControl.SoakTests
+        run: dotnet build tests/InControl.SoakTests/InControl.SoakTests.csproj --configuration Release --nologo -warnaserror
+      - name: Test InControl.Core
+        run: dotnet test tests/InControl.Core.Tests/InControl.Core.Tests.csproj --configuration Release --nologo -warnaserror --settings coverage.runsettings --collect:"XPlat Code Coverage" --results-directory coverage/core
+      - name: Test InControl.Inference
+        run: dotnet test tests/InControl.Inference.Tests/InControl.Inference.Tests.csproj --configuration Release --nologo -warnaserror --settings coverage.runsettings --collect:"XPlat Code Coverage" --results-directory coverage/inference
+      - name: Test InControl.Services
+        run: dotnet test tests/InControl.Services.Tests/InControl.Services.Tests.csproj --configuration Release --nologo -warnaserror --settings coverage.runsettings --collect:"XPlat Code Coverage" --results-directory coverage/services
+      - name: Test InControl.UITests
+        run: dotnet test tests/InControl.UITests/InControl.UITests.csproj --configuration Release --nologo -warnaserror
+      - name: Collect coverage
+        if: ${{ !inputs.skip_coverage_upload }}
+        shell: pwsh
+        run: |
+          foreach ($suite in @('core', 'inference', 'services')) {
+            $file = Get-ChildItem "coverage/$suite" -Recurse -Filter coverage.info | Select-Object -First 1
+            if (-not $file) { Write-Error "coverage.info was not written for $suite"; exit 1 }
+            Copy-Item $file.FullName "coverage/$suite.info"
+          }
+      - name: Upload coverage artifact
+        if: ${{ !inputs.skip_coverage_upload }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codecov-coverage
+          path: |
+            coverage/core.info
+            coverage/inference.info
+            coverage/services.info
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+      - name: Vulnerable packages
+        shell: pwsh
+        run: |
+          $raw = dotnet list InControl.sln package --vulnerable --include-transitive --format json
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "dotnet list package failed with exit code $LASTEXITCODE"
+            exit 1
+          }
+          $report = $raw | ConvertFrom-Json
+          $findings = @()
+          foreach ($project in $report.projects) {
+            foreach ($fw in $project.frameworks) {
+              foreach ($section in @($fw.topLevelPackages, $fw.transitivePackages)) {
+                if (-not $section) { continue }
+                foreach ($pkg in $section) {
+                  foreach ($vuln in $pkg.vulnerabilities) {
+                    $findings += [pscustomobject]@{
+                      Project = $project.path
+                      Framework = $fw.framework
+                      Package = $pkg.id
+                      Version = $pkg.resolvedVersion
+                      Severity = $vuln.severity
+                      Advisory = $vuln.advisoryurl
+                    }
+                  }
+                }
+              }
+            }
+          }
+          if ($findings.Count -gt 0) {
+            $findings | Format-Table -AutoSize
+            Write-Error "Found $($findings.Count) vulnerable NuGet package(s) across InControl.sln."
+            exit 1
+          }
+          Write-Host "No vulnerable NuGet packages found across InControl.sln."
+      - name: Atlas check
+        run: npx --yes @dogfood-lab/atlas@1.28.0 check
+
+  test-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 9.0.x
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+      - name: Test net9.0 suites on Linux
+        run: |
+          dotnet test tests/InControl.Core.Tests/InControl.Core.Tests.csproj --configuration Release --nologo -warnaserror
+          dotnet test tests/InControl.Inference.Tests/InControl.Inference.Tests.csproj --configuration Release --nologo -warnaserror
+          dotnet test tests/InControl.Services.Tests/InControl.Services.Tests.csproj --configuration Release --nologo -warnaserror
+          dotnet test tests/InControl.UITests/InControl.UITests.csproj --configuration Release --nologo -warnaserror
+
+  site-changes:
+    if: ${{ github.event_name != 'workflow_call' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.detect.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect site changes
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE" ]; then
+            CHANGED_FILES=$(git diff --name-only "$PR_BASE" "$HEAD_SHA" -- site/ .github/workflows/ci.yml)
+          elif [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            CHANGED_FILES=$(git diff --name-only "$PUSH_BEFORE" "$HEAD_SHA" -- site/ .github/workflows/ci.yml)
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -n "$CHANGED_FILES" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  site-check:
+    needs: site-changes
+    if: ${{ needs.site-changes.outputs.changed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
-        with:
-          dotnet-version: 9.0.x
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - name: Test InControl.Core
-        run: dotnet test tests/InControl.Core.Tests/InControl.Core.Tests.csproj --configuration Release --nologo -warnaserror --settings coverage.runsettings --collect:"XPlat Code Coverage" --results-directory coverage
-      - name: Test InControl.Inference, InControl.Services, and InControl.UITests
-        run: |
-          dotnet test tests/InControl.Inference.Tests/InControl.Inference.Tests.csproj --configuration Release --nologo -warnaserror
-          dotnet test tests/InControl.Services.Tests/InControl.Services.Tests.csproj --configuration Release --nologo -warnaserror
-          dotnet test tests/InControl.UITests/InControl.UITests.csproj --configuration Release --nologo -warnaserror
-      - name: Collect coverage
-        shell: pwsh
-        run: |
-          $file = Get-ChildItem coverage -Recurse -Filter coverage.info | Select-Object -First 1
-          if (-not $file) { Write-Error "coverage.info was not written"; exit 1 }
-          Copy-Item $file.FullName coverage/lcov.info
-      - name: Upload coverage artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: codecov-coverage
-          path: coverage/lcov.info
-          if-no-files-found: error
-          retention-days: 3
-          overwrite: true
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Install site dependencies
+        working-directory: site
+        run: npm ci
       - name: Audit site dependencies
-        run: npm audit --audit-level=moderate --prefix site
-      - name: Vulnerable packages
-        run: dotnet list tests/InControl.Core.Tests/InControl.Core.Tests.csproj package --vulnerable --include-transitive
-      - name: Atlas check
-        run: npx --yes @dogfood-lab/atlas@1.28.0 check
+        working-directory: site
+        run: npm audit --audit-level=moderate
+      - name: Type-check site
+        working-directory: site
+        run: npm run check
+      - name: Build site
+        working-directory: site
+        run: npm run build
 
   codecov:
     needs: test
+    if: ${{ !inputs.skip_coverage_upload }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -81,4 +231,4 @@ jobs:
           use_oidc: true
           fail_ci_if_error: true
           disable_search: true
-          files: ./coverage/lcov.info
+          files: ./coverage/core.info,./coverage/inference.info,./coverage/services.info

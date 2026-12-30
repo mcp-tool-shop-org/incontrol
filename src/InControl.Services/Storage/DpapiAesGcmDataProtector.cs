@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using InControl.Core.Storage;
@@ -101,6 +102,7 @@ public sealed class DpapiAesGcmDataProtector : IDataProtector, IDisposable
         }
     }
 
+    [SupportedOSPlatform("windows")]
     private byte[] EnsureKey()
     {
         lock (_keyLock)
@@ -116,6 +118,7 @@ public sealed class DpapiAesGcmDataProtector : IDataProtector, IDisposable
         }
     }
 
+    [SupportedOSPlatform("windows")]
     private async Task<byte[]> LoadOrCreateKeyAsync()
     {
         if (await _fileStore.ExistsAsync(KeyFileRelativePath).ConfigureAwait(false))

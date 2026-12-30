@@ -32,6 +32,18 @@ public class DataProtectionStorageTests : IDisposable
     public void DpapiAesGcmDataProtector_RoundTripsWithUniqueNoncesAndPersistedWrappedKey()
     {
         var plaintext = Encoding.UTF8.GetBytes("{\"secret\":\"harbour-key-42\"}");
+
+        if (!OperatingSystem.IsWindows())
+        {
+            using var nonWindows = new DpapiAesGcmDataProtector(_files, NullLogger<DpapiAesGcmDataProtector>.Instance);
+            nonWindows.IsEncryptionActive.Should().BeFalse();
+            var protectAct = () => nonWindows.Protect(plaintext);
+            var unprotectAct = () => nonWindows.Unprotect(plaintext);
+            protectAct.Should().Throw<PlatformNotSupportedException>();
+            unprotectAct.Should().Throw<PlatformNotSupportedException>();
+            return;
+        }
+
         byte[] cipher1;
         byte[] cipher2;
 
@@ -57,6 +69,9 @@ public class DataProtectionStorageTests : IDisposable
     [Fact]
     public void DpapiAesGcmDataProtector_OneByteTamper_ThrowsCryptographicException()
     {
+        if (!OperatingSystem.IsWindows())
+            return;
+
         using var protector = new DpapiAesGcmDataProtector(_files, NullLogger<DpapiAesGcmDataProtector>.Instance);
         var protectedBytes = protector.Protect("sensitive payload"u8);
 
@@ -83,7 +98,8 @@ public class DataProtectionStorageTests : IDisposable
     public async Task JsonSessionMemory_EncryptsAtRest_MigratesLegacyPlaintext_AndFailsSafelyOnTamper()
     {
         var projectId = ChatProject.GeneralId;
-        using var protector = new DpapiAesGcmDataProtector(_files, NullLogger<DpapiAesGcmDataProtector>.Instance);
+        var protector = CreatePlatformProtector(out var disposableProtector);
+        using var _ = disposableProtector;
 
         // 1. Write a legacy plaintext memories.json using NoOpDataProtector.
         using (var legacy = new JsonSessionMemory(_files, NullLogger<JsonSessionMemory>.Instance))
@@ -139,7 +155,8 @@ public class DataProtectionStorageTests : IDisposable
     [Fact]
     public async Task JsonConversationStorage_EncryptsAtRest_MigratesLegacyPlaintext_AndFailsSafelyOnTamper()
     {
-        using var protector = new DpapiAesGcmDataProtector(_files, NullLogger<DpapiAesGcmDataProtector>.Instance);
+        var protector = CreatePlatformProtector(out var disposableProtector);
+        using var _ = disposableProtector;
 
         // 1. Write legacy plaintext session file.
         var legacyStorage = new JsonConversationStorage(_files, NullLogger<JsonConversationStorage>.Instance);
@@ -176,5 +193,60 @@ public class DataProtectionStorageTests : IDisposable
         (await encryptedStorage.LoadAsync(conv.Id)).Should().BeNull();
         (await encryptedStorage.LoadAllAsync()).Should().BeEmpty();
         (await File.ReadAllBytesAsync(sessionFile)).Should().Equal(tampered);
+    }
+
+    private IDataProtector CreatePlatformProtector(out IDisposable? disposable)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var dpapi = new DpapiAesGcmDataProtector(_files, NullLogger<DpapiAesGcmDataProtector>.Instance);
+            disposable = dpapi;
+            return dpapi;
+        }
+
+        var ephemeral = new EphemeralAesGcmProtector();
+        disposable = ephemeral;
+        return ephemeral;
+    }
+
+    private sealed class EphemeralAesGcmProtector : IDataProtector, IDisposable
+    {
+        private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
+
+        public bool IsEncryptionActive => true;
+
+        public byte[] Protect(ReadOnlySpan<byte> plaintext)
+        {
+            var output = new byte[DataProtectionEnvelope.HeaderSizeBytes + plaintext.Length];
+            var magic = DataProtectionEnvelope.MagicV1;
+            magic.CopyTo(output.AsSpan(0, magic.Length));
+            var nonce = output.AsSpan(magic.Length, DataProtectionEnvelope.NonceSizeBytes);
+            RandomNumberGenerator.Fill(nonce);
+            var tag = output.AsSpan(magic.Length + DataProtectionEnvelope.NonceSizeBytes, DataProtectionEnvelope.TagSizeBytes);
+            var ciphertext = output.AsSpan(DataProtectionEnvelope.HeaderSizeBytes);
+            using var aes = new AesGcm(_key, DataProtectionEnvelope.TagSizeBytes);
+            aes.Encrypt(nonce, plaintext, ciphertext, tag, associatedData: magic);
+            return output;
+        }
+
+        public byte[] Unprotect(ReadOnlySpan<byte> ciphertext)
+        {
+            if (ciphertext.Length < DataProtectionEnvelope.HeaderSizeBytes
+                || !DataProtectionEnvelope.IsProtectedEnvelope(ciphertext))
+            {
+                throw new CryptographicException("Invalid envelope");
+            }
+
+            var magic = DataProtectionEnvelope.MagicV1;
+            var nonce = ciphertext.Slice(magic.Length, DataProtectionEnvelope.NonceSizeBytes);
+            var tag = ciphertext.Slice(magic.Length + DataProtectionEnvelope.NonceSizeBytes, DataProtectionEnvelope.TagSizeBytes);
+            var payload = ciphertext[DataProtectionEnvelope.HeaderSizeBytes..];
+            var plaintext = new byte[payload.Length];
+            using var aes = new AesGcm(_key, DataProtectionEnvelope.TagSizeBytes);
+            aes.Decrypt(nonce, payload, tag, plaintext, associatedData: magic);
+            return plaintext;
+        }
+
+        public void Dispose() => CryptographicOperations.ZeroMemory(_key);
     }
 }

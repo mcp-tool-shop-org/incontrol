@@ -13,7 +13,6 @@ export default defineConfig({
       logo: {
         src: './src/assets/logo.png',
         alt: '',
-        href: '/incontrol/',
         replacesTitle: false,
       },
       social: [

@@ -12,7 +12,7 @@ namespace InControl.Inference.Ollama;
 /// Model manager implementation backed by Ollama.
 /// Handles listing, pulling, deleting, and preloading models.
 /// </summary>
-public sealed class OllamaModelManager : IModelManager
+public sealed class OllamaModelManager : IModelManager, IDisposable
 {
     private readonly ILogger<OllamaModelManager> _logger;
     private readonly OllamaClientCache _clients;
@@ -117,4 +117,6 @@ public sealed class OllamaModelManager : IModelManager
         _logger.LogDebug("Unload requested for {ModelId}", modelId);
         return Task.CompletedTask;
     }
+
+    public void Dispose() => _clients.Dispose();
 }

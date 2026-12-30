@@ -461,6 +461,8 @@ public sealed partial class MainWindow : Window
         if ((string.IsNullOrWhiteSpace(e.Intent) && e.Attachments.Count == 0) || string.IsNullOrWhiteSpace(e.Model))
             return;
 
+        var selectedModel = e.Model;
+
         // One reply at a time in this window. The text they typed stays put.
         if (_runCts != null && !_runCts.IsCancellationRequested)
         {
@@ -481,7 +483,7 @@ public sealed partial class MainWindow : Window
             bool? sees;
             try
             {
-                sees = await App.GetService<IInferenceClient>().SupportsImagesAsync(e.Model!);
+                sees = await App.GetService<IInferenceClient>().SupportsImagesAsync(selectedModel);
             }
             catch (Exception)
             {
@@ -490,14 +492,14 @@ public sealed partial class MainWindow : Window
 
             if (sees == false)
             {
-                ShowNotice($"{e.Model} can't read images. Pick a vision model, such as gemma3 or llama3.2-vision, or remove the image.", InfoBarSeverity.Warning);
+                ShowNotice($"{selectedModel} can't read images. Pick a vision model, such as gemma3 or llama3.2-vision, or remove the image.", InfoBarSeverity.Warning);
                 return;
             }
         }
 
         ConversationView.Composer.ClearAttachments();
 
-        RememberDefaultModel(e.Model);
+        RememberDefaultModel(selectedModel);
 
         // Web search follows the toggle, and offline mode wins.
         var useWeb = ConversationView.Composer.WebSearchEnabled && !_isOffline;

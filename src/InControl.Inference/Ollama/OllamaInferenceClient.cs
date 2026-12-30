@@ -13,7 +13,7 @@ namespace InControl.Inference.Ollama;
 /// Inference client implementation backed by Ollama.
 /// Handles model listing and streaming chat completion.
 /// </summary>
-public sealed class OllamaInferenceClient : IInferenceClient
+public sealed class OllamaInferenceClient : IInferenceClient, IDisposable
 {
     private readonly IOptions<OllamaOptions> _options;
     private readonly ILogger<OllamaInferenceClient> _logger;
@@ -130,7 +130,7 @@ public sealed class OllamaInferenceClient : IInferenceClient
             if (_capabilities.TryGetValue(key, out var cached))
                 return cached;
 
-            var info = await lease.Client.ShowModelAsync(modelId, ct);
+            var info = await OllamaTimeouts.RunAsync(token => lease.Client.ShowModelAsync(modelId, token), _timeout, ct);
             if (info?.Capabilities is not { } list)
                 return null;
 
@@ -421,4 +421,6 @@ public sealed class OllamaInferenceClient : IInferenceClient
     }
 
     private static int EstimateTokens(int charCount) => Math.Max(1, charCount / 4);
+
+    public void Dispose() => _clients.Dispose();
 }

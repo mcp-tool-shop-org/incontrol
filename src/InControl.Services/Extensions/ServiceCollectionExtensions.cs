@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using InControl.Core.Compute;
 using InControl.Core.Configuration;
@@ -29,11 +30,19 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IProjectLibrary, JsonProjectLibrary>();
         services.AddSingleton<ISessionMemory, JsonSessionMemory>();
         services.AddSingleton<IChatService, ChatService>();
-        services.AddSingleton<Web.WebTools>();
+        services.AddSingleton<OfflineHttpMessageHandler>(sp =>
+            new OfflineHttpMessageHandler(
+                () => sp.GetRequiredService<ComputeSession>().IsOffline,
+                new HttpClientHandler { AllowAutoRedirect = false }));
+        services.AddSingleton<Web.WebTools>(sp =>
+            new Web.WebTools(
+                sp.GetRequiredService<ILogger<Web.WebTools>>(),
+                isOffline: () => sp.GetRequiredService<ComputeSession>().IsOffline));
         services.AddSingleton<ISettingsService, Configuration.JsonSettingsService>();
         services.AddSingleton<ITcpProbe, LoopbackTcpProbe>();
         services.AddSingleton<IOllamaReadyProbe, HttpOllamaReadyProbe>();
-        services.AddSingleton<IRunPodPods, RunPodPodClient>();
+        services.AddSingleton<IRunPodPods>(sp =>
+            new RunPodPodClient(handler: sp.GetRequiredService<OfflineHttpMessageHandler>()));
         services.AddSingleton<ISshSessionFactory, OpenSshSessionFactory>();
         services.AddSingleton(sp =>
         {
@@ -56,9 +65,29 @@ public static class ServiceCollectionExtensions
     /// <returns>The service collection for chaining.</returns>
     public static IServiceCollection AddVoiceServices(this IServiceCollection services)
     {
-        services.AddSingleton<KokoroVoiceService>();
+        services.AddSingleton<KokoroVoiceService>(sp =>
+        {
+            var compute = sp.GetService<ComputeSession>();
+            return new KokoroVoiceService(
+                sp.GetRequiredService<IOptions<VoiceOptions>>(),
+                sp.GetRequiredService<IAudioPlayer>(),
+                sp.GetRequiredService<ILogger<KokoroVoiceService>>(),
+                isOffline: compute is null ? null : () => compute.IsOffline);
+        });
+
+#if WINDOWS
         services.AddSingleton<WindowsVoiceService>();
-        services.AddSingleton<IVoiceService, FallbackVoiceService>();
+        services.AddSingleton<IVoiceService>(sp => new FallbackVoiceService(
+            sp.GetRequiredService<KokoroVoiceService>(),
+            sp.GetRequiredService<WindowsVoiceService>(),
+            sp.GetRequiredService<ILogger<FallbackVoiceService>>()));
+#else
+        services.AddSingleton<NullVoiceService>();
+        services.AddSingleton<IVoiceService>(sp => new FallbackVoiceService(
+            sp.GetRequiredService<KokoroVoiceService>(),
+            sp.GetRequiredService<NullVoiceService>(),
+            sp.GetRequiredService<ILogger<FallbackVoiceService>>()));
+#endif
         return services;
     }
 }

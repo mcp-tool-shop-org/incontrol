@@ -43,7 +43,11 @@ var reportPath = Path.Combine(
     "InControl", "SoakTests",
     $"soak-report-{DateTime.Now:yyyyMMdd-HHmmss}.json");
 
-Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
+var reportDir = Path.GetDirectoryName(reportPath);
+if (!string.IsNullOrEmpty(reportDir))
+{
+    Directory.CreateDirectory(reportDir);
+}
 var json = System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions
 {
     WriteIndented = true

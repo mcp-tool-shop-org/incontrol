@@ -316,19 +316,26 @@ public class PluginSandboxTests : IDisposable
 {
     private readonly string _storagePath;
     private readonly string _connectivityPath;
+    private readonly string _policyPath;
     private readonly FakeNetworkGateway _gateway;
     private readonly ConnectivityManager _connectivity;
+    private readonly PluginPermissionPolicy _policy;
     private readonly PluginSandbox _sandbox;
 
     public PluginSandboxTests()
     {
         _storagePath = Path.Combine(Path.GetTempPath(), $"sandbox-test-{Guid.NewGuid()}");
         _connectivityPath = Path.Combine(Path.GetTempPath(), $"conn-test-{Guid.NewGuid()}.json");
+        _policyPath = Path.Combine(Path.GetTempPath(), $"policy-test-{Guid.NewGuid()}.json");
         Directory.CreateDirectory(_storagePath);
 
         _gateway = new FakeNetworkGateway();
         _connectivity = new ConnectivityManager(_gateway, _connectivityPath);
-        _sandbox = new PluginSandbox(_connectivity, _storagePath);
+        _policy = new PluginPermissionPolicy(_policyPath);
+        _policy.SetTrustLevel("com.test.sandbox-plugin", PluginTrustLevel.Trusted);
+        _policy.SetTrustLevel("plugin-1", PluginTrustLevel.Trusted);
+        _policy.SetTrustLevel("plugin-2", PluginTrustLevel.Trusted);
+        _sandbox = new PluginSandbox(_connectivity, _storagePath, permissionPolicy: _policy);
     }
 
     public void Dispose()
@@ -338,6 +345,9 @@ public class PluginSandboxTests : IDisposable
 
         if (File.Exists(_connectivityPath))
             File.Delete(_connectivityPath);
+
+        if (File.Exists(_policyPath))
+            File.Delete(_policyPath);
     }
 
     [Fact]

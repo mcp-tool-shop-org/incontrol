@@ -404,4 +404,55 @@ public class OllamaClientTests
         text["b"].Should().Be("true");
         OllamaInferenceClient.ToStringArguments(null).Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task SupportsImagesAsync_StalledShowModelProbe_TimesOutAndReturnsNull()
+    {
+        var never = new TaskCompletionSource();
+        using var server = new FakeOllamaServer(async (path, _) =>
+        {
+            if (path.StartsWith("/api/show", StringComparison.Ordinal))
+            {
+                await never.Task;
+            }
+        });
+        using var client = NewClient(new TestEndpoint(server.Url), timeoutSeconds: 1);
+
+        var result = await client.SupportsImagesAsync("stalled-model").WaitAsync(Wait);
+
+        result.Should().BeNull();
+    }
+
+    [Fact]
+    public void Dispose_DetachesEndpointHandlerAndDisposesUnderlyingClients()
+    {
+        var endpoint = new TestEndpoint("http://127.0.0.1:11434");
+        var cache = new OllamaClientCache(endpoint);
+
+        OllamaClientCache.Entry entry;
+        using (var lease = cache.Acquire())
+        {
+            entry = lease.Entry;
+        }
+
+        cache.Dispose();
+        cache.Dispose(); // Idempotent.
+
+        entry.IsDisposed.Should().BeTrue();
+        var acquireAfterDispose = () => cache.Acquire();
+        acquireAfterDispose.Should().Throw<ObjectDisposedException>();
+
+        // Raising Changed after dispose must not throw or recreate clients.
+        endpoint.BaseUrl = "http://127.0.0.1:22222";
+        endpoint.Raise();
+
+        // OllamaInferenceClient and OllamaModelManager both dispose cleanly.
+        var client = NewClient(endpoint);
+        client.Dispose();
+        var manager = new OllamaModelManager(
+            endpoint,
+            NullLogger<OllamaModelManager>.Instance,
+            Options.Create(new InferenceOptions()));
+        manager.Dispose();
+    }
 }

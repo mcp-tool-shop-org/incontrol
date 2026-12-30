@@ -31,14 +31,25 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
+  verify:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.release.draft == true }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ inputs.ref || github.event.release.tag_name || inputs.tag }}
+      skip_coverage_upload: true
+
   build:
+    needs: verify
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.release.draft == true }}
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
@@ -53,6 +64,8 @@ jobs:
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: 9.0.x
+          cache: true
+          cache-dependency-path: Directory.Packages.props
 
       - name: Check the tag matches the app version
         id: version

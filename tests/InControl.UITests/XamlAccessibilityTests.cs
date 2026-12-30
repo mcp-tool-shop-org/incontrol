@@ -265,7 +265,8 @@ public class XamlAccessibilityTests
         Assert.Contains("text-decoration:underline", siteConfig, StringComparison.Ordinal);
 
         var packageJson = ReadRepoFile("site/package.json");
-        Assert.Contains("\"@mcptoolshop/site-theme\": \"^2.4.1\"", packageJson, StringComparison.Ordinal);
+        Assert.Contains("\"@mcptoolshop/site-theme\": \"^2.4.2\"", packageJson, StringComparison.Ordinal);
+        Assert.Contains("\"check\": \"astro check\"", packageJson, StringComparison.Ordinal);
 
         var indexAstro = ReadRepoFile("site/src/pages/index.astro");
         Assert.Contains("event.key === 'Escape'", indexAstro, StringComparison.Ordinal);
@@ -287,16 +288,37 @@ public class XamlAccessibilityTests
         Assert.DoesNotContain("'${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}'", releaseSigned, StringComparison.Ordinal);
 
         var ci = ReadRepoFile(".github/workflows/ci.yml");
+        Assert.Contains("workflow_call:", ci, StringComparison.Ordinal);
+        Assert.DoesNotContain("paths-ignore:", ci, StringComparison.Ordinal);
         Assert.Contains("codecov:", ci, StringComparison.Ordinal);
         Assert.Contains("needs: test", ci, StringComparison.Ordinal);
+        Assert.Contains("test-linux:", ci, StringComparison.Ordinal);
+        Assert.Contains("site-check:", ci, StringComparison.Ordinal);
+        Assert.Contains("src/InControl.App/InControl.App.csproj", ci, StringComparison.Ordinal);
+        Assert.Contains("tests/InControl.SoakTests/InControl.SoakTests.csproj", ci, StringComparison.Ordinal);
         Assert.Contains("tests/InControl.UITests/InControl.UITests.csproj", ci, StringComparison.Ordinal);
-        Assert.Contains("npm audit --audit-level=moderate --prefix site", ci, StringComparison.Ordinal);
+        Assert.Contains("npm audit --audit-level=moderate", ci, StringComparison.Ordinal);
+        Assert.Contains("npm run check", ci, StringComparison.Ordinal);
+        Assert.Contains("npm run build", ci, StringComparison.Ordinal);
+        Assert.Contains("dotnet list InControl.sln package --vulnerable --include-transitive --format json", ci, StringComparison.Ordinal);
 
         var testJobStart = ci.IndexOf("  test:", StringComparison.Ordinal);
         var codecovJobStart = ci.IndexOf("  codecov:", StringComparison.Ordinal);
         Assert.True(testJobStart >= 0 && codecovJobStart > testJobStart);
         var testJobSection = ci.Substring(testJobStart, codecovJobStart - testJobStart);
         Assert.DoesNotContain("id-token: write", testJobSection, StringComparison.Ordinal);
+
+        foreach (var releaseWf in new[] { "publish.yml", "release.yml", "release-portable.yml" })
+        {
+            var text = ReadRepoFile($".github/workflows/{releaseWf}");
+            Assert.Contains("uses: ./.github/workflows/ci.yml", text, StringComparison.Ordinal);
+            Assert.Contains("cancel-in-progress: false", text, StringComparison.Ordinal);
+        }
+
+        var pages = ReadRepoFile(".github/workflows/pages.yml");
+        Assert.Contains("cancel-in-progress: false", pages, StringComparison.Ordinal);
+        Assert.Contains("timeout-minutes:", pages, StringComparison.Ordinal);
+        Assert.Contains("cache: 'npm'", pages, StringComparison.Ordinal);
 
         foreach (var wf in new[] { "ci.yml", "pages.yml", "publish.yml", "release-portable.yml", "release-signed.yml", "release.yml", "scorecard.yml" })
         {

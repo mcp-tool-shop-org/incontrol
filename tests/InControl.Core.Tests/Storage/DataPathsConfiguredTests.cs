@@ -167,6 +167,12 @@ public class DataPathsConfiguredTests : IDisposable
     [Fact]
     public void ClearTemp_SkipsAFileThatIsInUse_AndStillClearsTheRest()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // POSIX unlink removes open files without failing; mandatory file-delete locks are Windows-only.
+            return;
+        }
+
         DataPaths.EnsureDirectoriesExist();
         var busy = Path.Combine(_config.Temp, "busy.tmp");
         var free = Path.Combine(_config.Temp, "free.tmp");

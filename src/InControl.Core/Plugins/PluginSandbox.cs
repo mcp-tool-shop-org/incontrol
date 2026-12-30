@@ -1,3 +1,4 @@
+using System.Text;
 using InControl.Core.Connectivity;
 using InControl.Core.Security;
 
@@ -248,19 +249,45 @@ public sealed record PluginNetworkResult(
 }
 
 /// <summary>
+/// Configurable byte limits enforced on plugin file read and write operations.
+/// </summary>
+public sealed record PluginFileLimits(
+    long MaxReadBytes = PluginFileLimits.DefaultMaxReadBytes,
+    long MaxWriteBytes = PluginFileLimits.DefaultMaxWriteBytes)
+{
+    public const long DefaultMaxReadBytes = 10L * 1024 * 1024;
+    public const long DefaultMaxWriteBytes = 10L * 1024 * 1024;
+
+    public static PluginFileLimits Default { get; } = new();
+}
+
+/// <summary>
 /// Default sandbox implementation.
+/// Enforces both manifest declarations and operator <see cref="PluginPermissionPolicy"/> decisions,
+/// failing closed whenever no explicit allow rule or trusted policy is configured.
 /// </summary>
 public sealed class PluginSandbox : IPluginSandbox
 {
     private readonly ConnectivityManager _connectivity;
     private readonly string _storageBasePath;
     private readonly IPluginAuditLog? _auditLog;
+    private readonly PluginPermissionPolicy _permissionPolicy;
+    private readonly PluginFileLimits _fileLimits;
 
-    public PluginSandbox(ConnectivityManager connectivity, string storageBasePath, IPluginAuditLog? auditLog = null)
+    internal PluginPermissionPolicy PermissionPolicy => _permissionPolicy;
+
+    public PluginSandbox(
+        ConnectivityManager connectivity,
+        string storageBasePath,
+        IPluginAuditLog? auditLog = null,
+        PluginPermissionPolicy? permissionPolicy = null,
+        PluginFileLimits? fileLimits = null)
     {
         _connectivity = connectivity;
         _storageBasePath = storageBasePath;
         _auditLog = auditLog;
+        _permissionPolicy = permissionPolicy ?? new PluginPermissionPolicy();
+        _fileLimits = ValidateLimits(fileLimits ?? PluginFileLimits.Default);
 
         // Ensure storage directory exists
         Directory.CreateDirectory(storageBasePath);
@@ -268,7 +295,16 @@ public sealed class PluginSandbox : IPluginSandbox
 
     public IPluginContext CreateContext(PluginManifest manifest)
     {
-        return new PluginContext(manifest, _connectivity, _storageBasePath, _auditLog);
+        return new PluginContext(manifest, _connectivity, _storageBasePath, _permissionPolicy, _fileLimits, _auditLog);
+    }
+
+    private static PluginFileLimits ValidateLimits(PluginFileLimits limits)
+    {
+        if (limits.MaxReadBytes <= 0)
+            throw new ArgumentOutOfRangeException(nameof(limits), "MaxReadBytes must be positive.");
+        if (limits.MaxWriteBytes <= 0)
+            throw new ArgumentOutOfRangeException(nameof(limits), "MaxWriteBytes must be positive.");
+        return limits;
     }
 }
 
@@ -279,6 +315,7 @@ internal sealed class PluginContext : IPluginContext
 {
     private readonly ConnectivityManager _connectivity;
     private readonly string _storageBasePath;
+    private readonly PluginPermissionPolicy _permissionPolicy;
     private readonly IPluginAuditLog? _auditLog;
     private bool _disposed;
 
@@ -292,26 +329,35 @@ internal sealed class PluginContext : IPluginContext
         PluginManifest manifest,
         ConnectivityManager connectivity,
         string storageBasePath,
+        PluginPermissionPolicy permissionPolicy,
+        PluginFileLimits fileLimits,
         IPluginAuditLog? auditLog = null)
     {
         Manifest = manifest;
         _connectivity = connectivity;
         _storageBasePath = storageBasePath;
+        _permissionPolicy = permissionPolicy;
         _auditLog = auditLog;
 
-        // Create mediated access objects with audit logging
-        Files = new PluginFileAccessImpl(manifest, auditLog);
-        Network = new PluginNetworkAccessImpl(manifest, connectivity, auditLog);
-        Memory = new PluginMemoryAccessImpl(manifest, auditLog);
+        // Create mediated access objects with policy enforcement and audit logging
+        Files = new PluginFileAccessImpl(manifest, permissionPolicy, fileLimits, auditLog);
+        Network = new PluginNetworkAccessImpl(manifest, connectivity, permissionPolicy, auditLog);
+        Memory = new PluginMemoryAccessImpl(manifest, permissionPolicy, auditLog);
         Storage = new PluginStorageImpl(manifest, storageBasePath, auditLog);
     }
 
     public bool HasPermission(PermissionType type, PermissionAccess access, string? scope = null)
     {
-        return Manifest.Permissions.Any(p =>
+        var manifestDeclares = Manifest.Permissions.Any(p =>
             p.Type == type &&
             p.Access == access &&
             (scope == null || p.Scope == null || ScopeCovers(type, scope, p.Scope)));
+
+        if (!manifestDeclares)
+            return false;
+
+        var policyResult = _permissionPolicy.CheckPermission(Manifest.Id, type, access, scope);
+        return policyResult.IsAllowed;
     }
 
     private static bool ScopeCovers(PermissionType type, string requested, string permitted)
@@ -338,107 +384,307 @@ internal sealed class PluginContext : IPluginContext
 }
 
 /// <summary>
-/// File access implementation that enforces permissions and logs all access.
+/// File access implementation that enforces manifest permissions, operator policy,
+/// canonical symlink/junction containment, and bounded file I/O limits.
 /// </summary>
 internal sealed class PluginFileAccessImpl : IPluginFileAccess
 {
+    private const int CopyBufferSize = 81920;
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
     private readonly PluginManifest _manifest;
+    private readonly PluginPermissionPolicy _permissionPolicy;
+    private readonly PluginFileLimits _fileLimits;
     private readonly IPluginAuditLog? _auditLog;
 
-    public PluginFileAccessImpl(PluginManifest manifest, IPluginAuditLog? auditLog = null)
+    public PluginFileAccessImpl(
+        PluginManifest manifest,
+        PluginPermissionPolicy permissionPolicy,
+        PluginFileLimits fileLimits,
+        IPluginAuditLog? auditLog = null)
     {
         _manifest = manifest;
+        _permissionPolicy = permissionPolicy;
+        _fileLimits = fileLimits;
         _auditLog = auditLog;
     }
 
-    public bool IsPathPermitted(string path, PermissionAccess access)
-    {
-        return _manifest.Permissions.Any(p =>
-            p.Type == PermissionType.File &&
-            p.Access == access &&
-            !string.IsNullOrEmpty(p.Scope) &&
-            PathBoundary.IsInside(path, p.Scope));
-    }
+    public bool IsPathPermitted(string path, PermissionAccess access) =>
+        TryResolveDeclaredScope(path, access, out var canonicalTarget, out var canonicalRoot, out _)
+        && IsContainedWithinRoot(canonicalTarget, canonicalRoot)
+        && _permissionPolicy.CheckPermission(_manifest.Id, PermissionType.File, access, canonicalTarget).IsAllowed;
 
     public async Task<PluginFileResult> ReadAsync(string path, CancellationToken ct = default)
     {
-        var permitted = IsPathPermitted(path, PermissionAccess.Read);
-        _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileRead, path, permitted);
-
-        if (!permitted)
+        if (!TryResolveDeclaredScope(path, PermissionAccess.Read, out var canonicalTarget, out var canonicalRoot, out var scopeError))
         {
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileRead, path, false, scopeError);
+            return PluginFileResult.Failed($"No read permission for path: {path} ({scopeError})");
+        }
+
+        // Direct canonical containment barrier right before file sink.
+        var fullTarget = Path.GetFullPath(canonicalTarget);
+        var fullRoot = Path.GetFullPath(canonicalRoot);
+        var trimmedRoot = TrimPathRoot(fullRoot);
+        var rootWithSep = EnsureTrailingSeparator(trimmedRoot);
+        if (!string.Equals(TrimPathRoot(fullTarget), trimmedRoot, StringComparison.OrdinalIgnoreCase)
+            && !fullTarget.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+        {
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileRead, path, false, "Path escapes permitted root");
             return PluginFileResult.Failed($"No read permission for path: {path}");
+        }
+
+        var policyResult = _permissionPolicy.CheckPermission(_manifest.Id, PermissionType.File, PermissionAccess.Read, fullTarget);
+        if (!policyResult.IsAllowed)
+        {
+            var reason = FormatPolicyDenial(policyResult);
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileRead, path, false, reason);
+            return PluginFileResult.Failed($"No read permission for path: {path} ({reason})");
         }
 
         try
         {
-            var content = await File.ReadAllTextAsync(path, ct);
+            await using var stream = new FileStream(
+                fullTarget,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                CopyBufferSize,
+                FileOptions.Asynchronous);
+
+            using var bufferStream = new MemoryStream();
+            var chunk = new byte[Math.Min(CopyBufferSize, (int)Math.Min(_fileLimits.MaxReadBytes + 1, int.MaxValue))];
+            long totalRead = 0;
+            int read;
+
+            while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+            {
+                totalRead += read;
+                if (totalRead > _fileLimits.MaxReadBytes)
+                {
+                    var limitMsg = $"File read exceeds maximum allowed read size of {_fileLimits.MaxReadBytes} bytes";
+                    _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileRead, path, false, limitMsg);
+                    return PluginFileResult.Failed(limitMsg);
+                }
+
+                bufferStream.Write(chunk, 0, read);
+            }
+
+            bufferStream.Position = 0;
+            using var reader = new StreamReader(bufferStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            var content = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileRead, path, true);
             return PluginFileResult.Succeeded(content);
         }
         catch (Exception ex)
         {
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileRead, path, false, ex.Message);
             return PluginFileResult.Failed(ex.Message);
         }
     }
 
     public async Task<PluginFileResult> WriteAsync(string path, string content, CancellationToken ct = default)
     {
-        var permitted = IsPathPermitted(path, PermissionAccess.Write);
-        _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileWrite, path, permitted);
-
-        if (!permitted)
+        if (!TryResolveDeclaredScope(path, PermissionAccess.Write, out var canonicalTarget, out var canonicalRoot, out var scopeError))
         {
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileWrite, path, false, scopeError);
+            return PluginFileResult.Failed($"No write permission for path: {path} ({scopeError})");
+        }
+
+        // Direct canonical containment barrier right before file sink.
+        var fullTarget = Path.GetFullPath(canonicalTarget);
+        var fullRoot = Path.GetFullPath(canonicalRoot);
+        var trimmedRoot = TrimPathRoot(fullRoot);
+        var rootWithSep = EnsureTrailingSeparator(trimmedRoot);
+        if (!string.Equals(TrimPathRoot(fullTarget), trimmedRoot, StringComparison.OrdinalIgnoreCase)
+            && !fullTarget.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+        {
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileWrite, path, false, "Path escapes permitted root");
             return PluginFileResult.Failed($"No write permission for path: {path}");
+        }
+
+        var policyResult = _permissionPolicy.CheckPermission(_manifest.Id, PermissionType.File, PermissionAccess.Write, fullTarget);
+        if (!policyResult.IsAllowed)
+        {
+            var reason = FormatPolicyDenial(policyResult);
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileWrite, path, false, reason);
+            return PluginFileResult.Failed($"No write permission for path: {path} ({reason})");
+        }
+
+        var byteCount = Utf8NoBom.GetByteCount(content);
+        if (byteCount > _fileLimits.MaxWriteBytes)
+        {
+            var limitMsg = $"Write payload ({byteCount} bytes) exceeds maximum allowed write size of {_fileLimits.MaxWriteBytes} bytes";
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileWrite, path, false, limitMsg);
+            return PluginFileResult.Failed(limitMsg);
         }
 
         try
         {
-            await File.WriteAllTextAsync(path, content, ct);
+            await using var stream = new FileStream(
+                fullTarget,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                CopyBufferSize,
+                FileOptions.Asynchronous);
+
+            var payload = Utf8NoBom.GetBytes(content);
+            await stream.WriteAsync(payload, ct).ConfigureAwait(false);
+            await stream.FlushAsync(ct).ConfigureAwait(false);
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileWrite, path, true);
             return PluginFileResult.Succeeded(null);
         }
         catch (Exception ex)
         {
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileWrite, path, false, ex.Message);
             return PluginFileResult.Failed(ex.Message);
         }
     }
 
     public async Task<PluginFileListResult> ListAsync(string path, CancellationToken ct = default)
     {
-        var permitted = IsPathPermitted(path, PermissionAccess.Read);
-        _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileList, path, permitted);
-
-        if (!permitted)
+        if (!TryResolveDeclaredScope(path, PermissionAccess.Read, out var canonicalTarget, out var canonicalRoot, out var scopeError))
         {
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileList, path, false, scopeError);
+            return PluginFileListResult.Failed($"No read permission for path: {path} ({scopeError})");
+        }
+
+        // Direct canonical containment barrier right before directory enumeration.
+        var fullTarget = Path.GetFullPath(canonicalTarget);
+        var fullRoot = Path.GetFullPath(canonicalRoot);
+        var trimmedRoot = TrimPathRoot(fullRoot);
+        var rootWithSep = EnsureTrailingSeparator(trimmedRoot);
+        if (!string.Equals(TrimPathRoot(fullTarget), trimmedRoot, StringComparison.OrdinalIgnoreCase)
+            && !fullTarget.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+        {
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileList, path, false, "Path escapes permitted root");
             return PluginFileListResult.Failed($"No read permission for path: {path}");
+        }
+
+        var policyResult = _permissionPolicy.CheckPermission(_manifest.Id, PermissionType.File, PermissionAccess.Read, fullTarget);
+        if (!policyResult.IsAllowed)
+        {
+            var reason = FormatPolicyDenial(policyResult);
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileList, path, false, reason);
+            return PluginFileListResult.Failed($"No read permission for path: {path} ({reason})");
         }
 
         try
         {
             await Task.CompletedTask; // No async file listing in .NET
-            var files = Directory.GetFiles(path).ToList();
+            var files = Directory.GetFiles(fullTarget).ToList();
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileList, path, true);
             return PluginFileListResult.Succeeded(files);
         }
         catch (Exception ex)
         {
+            _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.FileList, path, false, ex.Message);
             return PluginFileListResult.Failed(ex.Message);
         }
     }
+
+    private bool TryResolveDeclaredScope(
+        string path,
+        PermissionAccess access,
+        out string canonicalTarget,
+        out string canonicalRoot,
+        out string error)
+    {
+        canonicalTarget = string.Empty;
+        canonicalRoot = string.Empty;
+
+        if (!PathBoundary.TryResolveCanonicalPath(path, out canonicalTarget))
+        {
+            error = "Path could not be canonically resolved or contains a broken link";
+            return false;
+        }
+
+        string? firstValidRoot = null;
+        foreach (var permission in _manifest.Permissions)
+        {
+            if (permission.Type != PermissionType.File
+                || permission.Access != access
+                || string.IsNullOrEmpty(permission.Scope))
+            {
+                continue;
+            }
+
+            if (!PathBoundary.TryResolveCanonicalPath(permission.Scope, out var scopeRoot))
+                continue;
+
+            firstValidRoot ??= scopeRoot;
+            if (IsContainedWithinRoot(canonicalTarget, scopeRoot))
+            {
+                canonicalRoot = scopeRoot;
+                error = string.Empty;
+                return true;
+            }
+        }
+
+        if (firstValidRoot is null)
+        {
+            error = "No declared file permission for requested access";
+            return false;
+        }
+
+        canonicalRoot = firstValidRoot;
+        error = string.Empty;
+        return true;
+    }
+
+    private static bool IsContainedWithinRoot(string candidate, string root)
+    {
+        var trimmedRoot = TrimPathRoot(root);
+        var rootWithSep = EnsureTrailingSeparator(trimmedRoot);
+        return string.Equals(TrimPathRoot(candidate), trimmedRoot, StringComparison.OrdinalIgnoreCase)
+            || candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string FormatPolicyDenial(PermissionCheckResult result)
+    {
+        if (!string.IsNullOrWhiteSpace(result.DenialReason))
+            return result.DenialReason;
+        if (result.RequiresOperatorConsent)
+            return "Operator consent required";
+        return "Permission not configured in operator policy";
+    }
+
+    private static string TrimPathRoot(string path)
+    {
+        var root = Path.GetPathRoot(path);
+        if (!string.IsNullOrEmpty(root) && string.Equals(path, root, StringComparison.OrdinalIgnoreCase))
+            return path;
+
+        return path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    }
+
+    private static string EnsureTrailingSeparator(string trimmedPath) =>
+        trimmedPath.EndsWith(Path.DirectorySeparatorChar) || trimmedPath.EndsWith(Path.AltDirectorySeparatorChar)
+            ? trimmedPath
+            : trimmedPath + Path.DirectorySeparatorChar;
 }
 
 /// <summary>
-/// Network access implementation that enforces permissions and uses ConnectivityManager.
+/// Network access implementation that enforces manifest permissions, operator policy, and ConnectivityManager.
 /// Logs all network access attempts for traceability.
 /// </summary>
 internal sealed class PluginNetworkAccessImpl : IPluginNetworkAccess
 {
     private readonly PluginManifest _manifest;
     private readonly ConnectivityManager _connectivity;
+    private readonly PluginPermissionPolicy _permissionPolicy;
     private readonly IPluginAuditLog? _auditLog;
 
-    public PluginNetworkAccessImpl(PluginManifest manifest, ConnectivityManager connectivity, IPluginAuditLog? auditLog = null)
+    public PluginNetworkAccessImpl(
+        PluginManifest manifest,
+        ConnectivityManager connectivity,
+        PluginPermissionPolicy permissionPolicy,
+        IPluginAuditLog? auditLog = null)
     {
         _manifest = manifest;
         _connectivity = connectivity;
+        _permissionPolicy = permissionPolicy;
         _auditLog = auditLog;
     }
 
@@ -449,19 +695,41 @@ internal sealed class PluginNetworkAccessImpl : IPluginNetworkAccess
         return _manifest.Permissions.Any(p =>
             p.Type == PermissionType.Network &&
             !string.IsNullOrEmpty(p.Scope) &&
-            EndpointPattern.Covers(p.Scope, endpoint));
+            EndpointPattern.Covers(p.Scope, endpoint) &&
+            _permissionPolicy.CheckPermission(_manifest.Id, PermissionType.Network, p.Access, endpoint).IsAllowed);
     }
 
-    private bool IsRequestPermitted(string endpoint, string method)
+    private bool IsRequestPermitted(string endpoint, string method, out string denialReason)
     {
+        denialReason = "Endpoint outside declared manifest scope";
         if (!TryRequiredAccess(method, out var required))
+        {
+            denialReason = $"Unsupported HTTP method: {method}";
             return false;
+        }
 
-        return _manifest.Permissions.Any(p =>
+        var manifestPermitted = _manifest.Permissions.Any(p =>
             p.Type == PermissionType.Network &&
             p.Access == required &&
             !string.IsNullOrEmpty(p.Scope) &&
             EndpointPattern.Covers(p.Scope, endpoint));
+
+        if (!manifestPermitted)
+            return false;
+
+        var policyResult = _permissionPolicy.CheckPermission(_manifest.Id, PermissionType.Network, required, endpoint);
+        if (!policyResult.IsAllowed)
+        {
+            denialReason = !string.IsNullOrWhiteSpace(policyResult.DenialReason)
+                ? policyResult.DenialReason
+                : policyResult.RequiresOperatorConsent
+                    ? "Operator consent required"
+                    : "Permission not configured in operator policy";
+            return false;
+        }
+
+        denialReason = string.Empty;
+        return true;
     }
 
     private static bool TryRequiredAccess(string method, out PermissionAccess access)
@@ -495,8 +763,9 @@ internal sealed class PluginNetworkAccessImpl : IPluginNetworkAccess
         string intent,
         CancellationToken ct = default)
     {
-        var permitted = IsRequestPermitted(endpoint, method);
-        _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.NetworkRequest, endpoint, permitted, $"{method}: {intent}");
+        var permitted = IsRequestPermitted(endpoint, method, out var denialReason);
+        var auditDetails = permitted ? $"{method}: {intent}" : $"{method}: {intent} ({denialReason})";
+        _auditLog?.LogResourceAccess(_manifest.Id, ResourceAccessType.NetworkRequest, endpoint, permitted, auditDetails);
 
         if (!permitted)
         {
@@ -541,26 +810,33 @@ internal sealed class PluginNetworkAccessImpl : IPluginNetworkAccess
 }
 
 /// <summary>
-/// Memory access stub (will integrate with actual memory system).
+/// Memory access implementation enforcing both manifest permissions and operator policy.
 /// Logs all memory access attempts for traceability.
 /// </summary>
 internal sealed class PluginMemoryAccessImpl : IPluginMemoryAccess
 {
     private readonly PluginManifest _manifest;
+    private readonly PluginPermissionPolicy _permissionPolicy;
     private readonly IPluginAuditLog? _auditLog;
     private readonly Dictionary<string, string> _memoryStore = new();
 
-    public PluginMemoryAccessImpl(PluginManifest manifest, IPluginAuditLog? auditLog = null)
+    public PluginMemoryAccessImpl(
+        PluginManifest manifest,
+        PluginPermissionPolicy permissionPolicy,
+        IPluginAuditLog? auditLog = null)
     {
         _manifest = manifest;
+        _permissionPolicy = permissionPolicy;
         _auditLog = auditLog;
     }
 
-    private bool HasReadPermission => _manifest.Permissions.Any(p =>
-        p.Type == PermissionType.Memory && p.Access == PermissionAccess.Read);
+    private bool HasReadPermission =>
+        _manifest.Permissions.Any(p => p.Type == PermissionType.Memory && p.Access == PermissionAccess.Read)
+        && _permissionPolicy.CheckPermission(_manifest.Id, PermissionType.Memory, PermissionAccess.Read).IsAllowed;
 
-    private bool HasWritePermission => _manifest.Permissions.Any(p =>
-        p.Type == PermissionType.Memory && p.Access == PermissionAccess.Write);
+    private bool HasWritePermission =>
+        _manifest.Permissions.Any(p => p.Type == PermissionType.Memory && p.Access == PermissionAccess.Write)
+        && _permissionPolicy.CheckPermission(_manifest.Id, PermissionType.Memory, PermissionAccess.Write).IsAllowed;
 
     public Task<bool> StoreAsync(string key, string content, CancellationToken ct = default)
     {
@@ -624,6 +900,8 @@ internal sealed class PluginStorageImpl : IPluginStorage, IDisposable
         Directory.CreateDirectory(_storagePath);
     }
 
+    private static readonly char[] CrossPlatformInvalidKeyChars = ['\\', '/', ':', '|', '?', '*', '<', '>', '"', '\0'];
+
     private string? ResolveStorageFile(string key)
     {
         if (string.IsNullOrWhiteSpace(key))
@@ -632,7 +910,7 @@ internal sealed class PluginStorageImpl : IPluginStorage, IDisposable
             return null;
         if (Path.IsPathRooted(key))
             return null;
-        if (key.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        if (key.IndexOfAny(CrossPlatformInvalidKeyChars) >= 0 || key.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             return null;
 
         try

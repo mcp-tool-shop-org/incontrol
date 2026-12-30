@@ -9,14 +9,22 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
+  verify:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      skip_coverage_upload: true
+
   publish:
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: nuget
     permissions:
       contents: read
@@ -31,6 +39,8 @@ jobs:
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: '9.0.x'
+          cache: true
+          cache-dependency-path: Directory.Packages.props
 
       - name: Restore
         run: |

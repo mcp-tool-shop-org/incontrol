@@ -1,8 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net9.0-windows10.0.22621.0</TargetFramework>
-    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <TargetFrameworks>net9.0;net9.0-windows10.0.22621.0</TargetFrameworks>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <SupportedOSPlatformVersion Condition="'$(TargetFramework)' == 'net9.0-windows10.0.22621.0'">10.0.19041.0</SupportedOSPlatformVersion>
+    <WindowsSdkPackageVersion Condition="'$(TargetFramework)' == 'net9.0-windows10.0.22621.0'">10.0.22621.57</WindowsSdkPackageVersion>
     <Description>InControl services layer - business logic and orchestration</Description>
   </PropertyGroup>
 
@@ -21,7 +23,14 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="KokoroSharp" />
     <PackageReference Include="KokoroSharp.CPU" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net9.0-windows10.0.22621.0'">
     <PackageReference Include="System.Speech" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' != 'net9.0-windows10.0.22621.0'">
+    <Compile Remove="Voice\WindowsVoiceService.cs" />
   </ItemGroup>
 
 </Project>

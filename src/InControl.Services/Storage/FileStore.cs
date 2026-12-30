@@ -59,7 +59,7 @@ public sealed class FileStore : IFileStore
         if (pathResult.IsFailure)
             return Result<string>.Failure(pathResult.Error);
 
-        var fullPath = pathResult.Value!;
+        var fullPath = pathResult.Unwrap();
 
         try
         {
@@ -94,7 +94,7 @@ public sealed class FileStore : IFileStore
         if (pathResult.IsFailure)
             return Result<byte[]>.Failure(pathResult.Error);
 
-        var fullPath = pathResult.Value!;
+        var fullPath = pathResult.Unwrap();
 
         try
         {
@@ -129,11 +129,13 @@ public sealed class FileStore : IFileStore
         if (pathResult.IsFailure)
             return Result.Failure(pathResult.Error);
 
-        var fullPath = pathResult.Value!;
+        var fullPath = pathResult.Unwrap();
 
         try
         {
-            EnsureDirectoryExists(Path.GetDirectoryName(fullPath)!);
+            var directory = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(directory))
+                EnsureDirectoryExists(directory);
             // Stream UTF-8 BOM + encoded text directly without allocating a full duplicate byte[] copy.
             await WriteAtomicAsync(fullPath, async (stream, token) =>
             {
@@ -170,11 +172,13 @@ public sealed class FileStore : IFileStore
         if (pathResult.IsFailure)
             return Result.Failure(pathResult.Error);
 
-        var fullPath = pathResult.Value!;
+        var fullPath = pathResult.Unwrap();
 
         try
         {
-            EnsureDirectoryExists(Path.GetDirectoryName(fullPath)!);
+            var directory = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(directory))
+                EnsureDirectoryExists(directory);
             await WriteAtomicAsync(fullPath, (stream, token) => stream.WriteAsync(content, token).AsTask(), ct);
             _logger.LogDebug("Wrote {Bytes} bytes to {Path}", content.Length, relativePath);
             return Result.Success();
@@ -201,7 +205,7 @@ public sealed class FileStore : IFileStore
         if (pathResult.IsFailure)
             return Task.FromResult(Result.Failure(pathResult.Error));
 
-        var fullPath = pathResult.Value!;
+        var fullPath = pathResult.Unwrap();
 
         try
         {
@@ -242,7 +246,7 @@ public sealed class FileStore : IFileStore
         if (pathResult.IsFailure)
             return Task.FromResult(Result<IReadOnlyList<string>>.Failure(pathResult.Error));
 
-        var fullPath = pathResult.Value!;
+        var fullPath = pathResult.Unwrap();
 
         try
         {

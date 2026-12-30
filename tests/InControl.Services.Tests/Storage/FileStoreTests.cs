@@ -289,6 +289,12 @@ public class FileStoreTests : IDisposable
     [Fact]
     public async Task WriteTextAsync_WhenTheFileCannotBeReplaced_LeavesItWhole()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // POSIX rename replaces an open file atomically without error; mandatory share-lock conflicts are Windows-only.
+            return;
+        }
+
         await _store.WriteTextAsync("keep.txt", "original content");
         var path = _store.GetFullPath("keep.txt");
 
@@ -309,6 +315,12 @@ public class FileStoreTests : IDisposable
     [Fact]
     public async Task WriteBytesAsync_WhenTheFileCannotBeReplaced_LeavesItWhole()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // POSIX rename replaces an open file atomically without error; mandatory share-lock conflicts are Windows-only.
+            return;
+        }
+
         await _store.WriteBytesAsync("keep.bin", [1, 2, 3, 4, 5, 6]);
         var path = _store.GetFullPath("keep.bin");
 

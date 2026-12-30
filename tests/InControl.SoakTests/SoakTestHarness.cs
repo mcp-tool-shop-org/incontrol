@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 
 namespace InControl.SoakTests;
 
@@ -19,7 +18,6 @@ public class SoakTestHarness
     private long _initialMemory;
     private int _iterationCount;
     private int _exceptionCount;
-    private bool _isRunning;
 
     public SoakTestHarness(SoakTestConfig? config = null)
     {
@@ -36,7 +34,6 @@ public class SoakTestHarness
         Console.WriteLine($"Iteration Delay: {_config.IterationDelay.TotalMilliseconds}ms");
         Console.WriteLine();
 
-        _isRunning = true;
         _totalTimer.Start();
         _initialMemory = GetCurrentMemoryMB();
 
@@ -92,7 +89,6 @@ public class SoakTestHarness
         }
         finally
         {
-            _isRunning = false;
             _totalTimer.Stop();
         }
 

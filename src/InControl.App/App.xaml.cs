@@ -11,6 +11,7 @@ namespace InControl.App;
 public partial class App : Application
 {
     private IHost? _host;
+    private int _shutdownStarted;
 
     public App()
     {
@@ -28,7 +29,15 @@ public partial class App : Application
     /// <summary>
     /// Gets the application's service provider.
     /// </summary>
-    public static IServiceProvider Services => ((App)Current)._host!.Services;
+    public static IServiceProvider Services
+    {
+        get
+        {
+            var host = ((App)Current)._host
+                ?? throw new InvalidOperationException("Application host has not been initialized.");
+            return host.Services;
+        }
+    }
 
     /// <summary>
     /// Gets a service from the DI container.
@@ -71,7 +80,64 @@ public partial class App : Application
 
     private void OnMainWindowClosed(object sender, WindowEventArgs args)
     {
-        // Clean shutdown - clear crash marker
+        ShutdownHost();
+    }
+
+    private void ShutdownHost()
+    {
+        if (Interlocked.Exchange(ref _shutdownStarted, 1) != 0)
+        {
+            return;
+        }
+
+        var host = Interlocked.Exchange(ref _host, null);
+        if (host is not null)
+        {
+            try
+            {
+                // Execute stop + async disposal on the thread pool so WinUI DispatcherQueue continuations cannot deadlock.
+                var shutdownTask = Task.Run(async () =>
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    try
+                    {
+                        await host.StopAsync(cts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // Shutdown timeout reached; proceed with resource disposal.
+                    }
+                    finally
+                    {
+                        if (host is IAsyncDisposable asyncDisposable)
+                        {
+                            await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            host.Dispose();
+                        }
+                    }
+                });
+
+                shutdownTask.Wait(TimeSpan.FromSeconds(6));
+            }
+            catch (Exception ex)
+            {
+                LogFatalError(ex);
+            }
+        }
+
+        try
+        {
+            Serilog.Log.CloseAndFlush();
+        }
+        catch
+        {
+            // Best-effort log flush during exit.
+        }
+
+        // Clean shutdown - clear crash marker after singletons and logs have finished flushing.
         CrashRecoveryService.Instance.ClearCrashMarker();
     }
 
@@ -113,7 +179,11 @@ public partial class App : Application
             var logPath = System.IO.Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "InControl", "Logs", "crash.log");
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(logPath)!);
+            var logDirectory = System.IO.Path.GetDirectoryName(logPath);
+            if (!string.IsNullOrEmpty(logDirectory))
+            {
+                System.IO.Directory.CreateDirectory(logDirectory);
+            }
 
             var crashInfo = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] FATAL CRASH\n" +
                            $"Version: {System.Reflection.Assembly.GetExecutingAssembly().GetName().Version}\n" +

@@ -212,6 +212,9 @@ public static class SessionExporter
         }
     }
 
+    private static readonly char[] CrossPlatformInvalidFileNameChars =
+        ['\\', '/', ':', '*', '?', '"', '<', '>', '|', '\0'];
+
     private static string SanitizeFileName(string fileName)
     {
         var invalidChars = Path.GetInvalidFileNameChars();
@@ -219,7 +222,8 @@ public static class SessionExporter
 
         foreach (var c in fileName)
         {
-            sanitized.Append(invalidChars.Contains(c) ? '_' : c);
+            var isInvalid = invalidChars.Contains(c) || CrossPlatformInvalidFileNameChars.Contains(c);
+            sanitized.Append(isInvalid ? '_' : c);
         }
 
         var result = sanitized.ToString().Trim();

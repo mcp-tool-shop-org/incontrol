@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using KokoroSharp;
 using KokoroSharp.Core;
 using KokoroSharp.Processing;
+using InControl.Core.Compute;
 using InControl.Core.Configuration;
 using InControl.Core.Storage;
 
@@ -24,6 +25,7 @@ public sealed class KokoroVoiceService : IVoiceService, IDisposable
     private readonly HttpMessageHandler? _httpHandler;
     private readonly string? _cachePathOverride;
     private readonly Func<string, KokoroTTS>? _modelLoader;
+    private readonly Func<bool>? _isOffline;
     private readonly SemaphoreSlim _speakLock = new(1, 1);
     private readonly SemaphoreSlim _playerLock = new(1, 1);
     private readonly SemaphoreSlim _initLock = new(1, 1);
@@ -108,7 +110,16 @@ public sealed class KokoroVoiceService : IVoiceService, IDisposable
         IOptions<VoiceOptions> options,
         IAudioPlayer audioPlayer,
         ILogger<KokoroVoiceService> logger)
-        : this(options, audioPlayer, logger, httpHandler: null, cachePathOverride: null, modelLoader: null)
+        : this(options, audioPlayer, logger, httpHandler: null, cachePathOverride: null, modelLoader: null, isOffline: null)
+    {
+    }
+
+    public KokoroVoiceService(
+        IOptions<VoiceOptions> options,
+        IAudioPlayer audioPlayer,
+        ILogger<KokoroVoiceService> logger,
+        Func<bool>? isOffline)
+        : this(options, audioPlayer, logger, httpHandler: null, cachePathOverride: null, modelLoader: null, isOffline: isOffline)
     {
     }
 
@@ -118,7 +129,8 @@ public sealed class KokoroVoiceService : IVoiceService, IDisposable
         ILogger<KokoroVoiceService> logger,
         HttpMessageHandler? httpHandler,
         string? cachePathOverride = null,
-        Func<string, KokoroTTS>? modelLoader = null)
+        Func<string, KokoroTTS>? modelLoader = null,
+        Func<bool>? isOffline = null)
     {
         _options = options;
         _audioPlayer = audioPlayer;
@@ -126,6 +138,7 @@ public sealed class KokoroVoiceService : IVoiceService, IDisposable
         _httpHandler = httpHandler;
         _cachePathOverride = cachePathOverride;
         _modelLoader = modelLoader;
+        _isOffline = isOffline;
     }
 
     /// <inheritdoc />
@@ -523,6 +536,11 @@ public sealed class KokoroVoiceService : IVoiceService, IDisposable
             return cachePath;
         }
 
+        if (_isOffline?.Invoke() == true)
+        {
+            throw new OfflineModeException(new Uri(ModelDownloadUrl));
+        }
+
         // KokoroSharp 0.6.2 downloads beside the process, which is read-only in an MSIX install.
         // Fetch the same float32 file straight into the app cache instead.
         var timeoutSeconds = opts.DownloadTimeoutSeconds > 0
@@ -545,9 +563,7 @@ public sealed class KokoroVoiceService : IVoiceService, IDisposable
 
         try
         {
-            using var http = _httpHandler is null
-                ? new HttpClient { Timeout = timeout }
-                : new HttpClient(_httpHandler, disposeHandler: false) { Timeout = timeout };
+            using var http = CreateDownloadClient(timeout);
 
             using var response = await http.GetAsync(ModelDownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
             response.EnsureSuccessStatusCode();
@@ -603,6 +619,22 @@ public sealed class KokoroVoiceService : IVoiceService, IDisposable
             TryDeleteFile(partial);
             throw;
         }
+    }
+
+    internal HttpClient CreateDownloadClient(TimeSpan timeout)
+    {
+        if (_httpHandler is not null)
+        {
+            return new HttpClient(_httpHandler, disposeHandler: false) { Timeout = timeout };
+        }
+
+        if (_isOffline is not null)
+        {
+            var gated = new OfflineHttpMessageHandler(_isOffline, new HttpClientHandler());
+            return new HttpClient(gated, disposeHandler: true) { Timeout = timeout };
+        }
+
+        return new HttpClient { Timeout = timeout };
     }
 
     private async Task VerifyFileIntegrityAsync(

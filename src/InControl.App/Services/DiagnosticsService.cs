@@ -15,12 +15,24 @@ public sealed class DiagnosticsService
     private static readonly object _lock = new();
 
     /// <summary>
-    /// Gets the singleton instance.
+    /// Gets the singleton instance, preferring the DI-registered instance when available.
     /// </summary>
     public static DiagnosticsService Instance
     {
         get
         {
+            try
+            {
+                if (App.Services.GetService(typeof(DiagnosticsService)) is DiagnosticsService registered)
+                {
+                    return registered;
+                }
+            }
+            catch (Exception)
+            {
+                // Host may not be initialized yet.
+            }
+
             if (_instance == null)
             {
                 lock (_lock)
@@ -32,7 +44,38 @@ public sealed class DiagnosticsService
         }
     }
 
-    private DiagnosticsService() { }
+    private readonly Func<bool> _isOffline;
+    private readonly HttpMessageHandler? _networkHandler;
+
+    private DiagnosticsService()
+        : this(ReadComputeOfflineState, networkHandler: null)
+    {
+    }
+
+    public DiagnosticsService(ComputeSession computeSession, OfflineHttpMessageHandler? networkHandler = null)
+        : this(() => computeSession.IsOffline, networkHandler)
+    {
+        ArgumentNullException.ThrowIfNull(computeSession);
+    }
+
+    internal DiagnosticsService(Func<bool> isOffline, HttpMessageHandler? networkHandler = null)
+    {
+        _isOffline = isOffline ?? throw new ArgumentNullException(nameof(isOffline));
+        _networkHandler = networkHandler;
+    }
+
+    private static bool ReadComputeOfflineState()
+    {
+        try
+        {
+            return App.GetService<ComputeSession>().IsOffline;
+        }
+        catch (Exception)
+        {
+            // Diagnostics can run before the DI host is ready.
+            return false;
+        }
+    }
 
     /// <summary>
     /// Run all diagnostics and return a comprehensive report.
@@ -231,14 +274,33 @@ public sealed class DiagnosticsService
             Category = "Connectivity"
         };
 
+        if (_isOffline())
+        {
+            check.Status = DiagnosticStatus.Info;
+            check.Message = "Offline mode enabled";
+            check.Details = "Network checks are skipped while offline mode is active.";
+            report.Checks.Add(check);
+            return;
+        }
+
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            var ownsHandler = _networkHandler is null;
+            var handler = _networkHandler ?? new OfflineHttpMessageHandler(
+                _isOffline,
+                new HttpClientHandler { AllowAutoRedirect = false });
+            using var client = new HttpClient(handler, disposeHandler: ownsHandler) { Timeout = TimeSpan.FromSeconds(5) };
             var response = await client.GetAsync("https://ollama.com");
 
             check.Status = response.IsSuccessStatusCode ? DiagnosticStatus.Pass : DiagnosticStatus.Warning;
             check.Message = response.IsSuccessStatusCode ? "Internet accessible" : "Limited connectivity";
             check.Details = "Network access is optional for local-only operation";
+        }
+        catch (OfflineModeException)
+        {
+            check.Status = DiagnosticStatus.Info;
+            check.Message = "Offline mode enabled";
+            check.Details = "Network checks are skipped while offline mode is active.";
         }
         catch
         {
