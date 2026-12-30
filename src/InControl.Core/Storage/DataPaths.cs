@@ -269,19 +269,28 @@ public static class DataPaths
         );
     }
 
-    private static DataPathsConfig InitializePaths()
-    {
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+    private static DataPathsConfig InitializePaths() =>
+        BuildPaths(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
 
-        var appDataRoot = Path.Combine(localAppData, "InControl");
+    internal static DataPathsConfig BuildPaths(string? localAppData, string? documents)
+    {
+        var resolvedLocalAppData = string.IsNullOrWhiteSpace(localAppData)
+            ? Path.GetTempPath()
+            : localAppData;
+        var resolvedDocuments = string.IsNullOrWhiteSpace(documents)
+            ? resolvedLocalAppData
+            : documents;
+
+        var appDataRoot = Path.Combine(resolvedLocalAppData, "InControl");
 
         return new DataPathsConfig(
             AppDataRoot: appDataRoot,
             Sessions: Path.Combine(appDataRoot, "sessions"),
             Logs: Path.Combine(appDataRoot, "logs"),
             Cache: Path.Combine(appDataRoot, "cache"),
-            Exports: Path.Combine(documents, "InControl", "exports"),
+            Exports: Path.Combine(resolvedDocuments, "InControl", "exports"),
             Config: Path.Combine(appDataRoot, "config"),
             Temp: Path.Combine(appDataRoot, "temp"),
             Support: Path.Combine(appDataRoot, "support")

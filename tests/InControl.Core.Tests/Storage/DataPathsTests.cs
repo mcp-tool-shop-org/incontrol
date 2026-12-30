@@ -228,4 +228,17 @@ public class DataPathsTests
         Path.IsPathRooted(DataPaths.Temp).Should().BeTrue();
         Path.IsPathRooted(DataPaths.Support).Should().BeTrue();
     }
+
+    [Fact]
+    public void BuildPaths_FallsBackToRootedPathsWhenSpecialFoldersEmpty()
+    {
+        var fallbackBoth = DataPaths.BuildPaths(string.Empty, string.Empty);
+        Path.IsPathRooted(fallbackBoth.AppDataRoot).Should().BeTrue();
+        Path.IsPathRooted(fallbackBoth.Exports).Should().BeTrue();
+
+        var customBase = Path.Combine(Path.GetTempPath(), "incontrol-custom-base");
+        var fallbackDocsOnly = DataPaths.BuildPaths(customBase, null);
+        fallbackDocsOnly.AppDataRoot.Should().Be(Path.Combine(customBase, "InControl"));
+        fallbackDocsOnly.Exports.Should().Be(Path.Combine(customBase, "InControl", "exports"));
+    }
 }
